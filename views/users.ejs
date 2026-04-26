@@ -6,162 +6,710 @@
     <title>Users | Project Control System</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="/css/design-system.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+
+        body {
+            background: #fafafa;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        .page-header-bg {
+            background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.04);
+        }
+
+        .page-title {
+            font-size: 32px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: #0f172a;
+            line-height: 1.2;
+        }
+
+        .page-subtitle {
+            font-size: 15px;
+            color: #64748b;
+            margin-top: 4px;
+        }
+
+        .stat-card {
+            background: #ffffff;
+            border: 1px solid rgba(0, 0, 0, 0.05);
+            border-radius: 16px;
+            padding: 20px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--accent, transparent);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.08);
+            border-color: rgba(0, 0, 0, 0.08);
+        }
+
+        .stat-card:hover::before { opacity: 1; }
+
+        .stat-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 12px;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 10px 14px 10px 40px;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            font-size: 14px;
+            transition: all 0.2s;
+            outline: none;
+        }
+
+        .search-input:focus {
+            border-color: #0f172a;
+            box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.05);
+        }
+
+        .filter-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 12px;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #475569;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .filter-chip:hover {
+            border-color: #cbd5e1;
+            background: #f8fafc;
+            color: #0f172a;
+        }
+
+        .filter-chip.active {
+            background: #0f172a;
+            border-color: #0f172a;
+            color: white;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+        }
+
+        .filter-chip.theme-toggle {
+            margin-left: auto;
+        }
+
+        .view-toggle {
+            display: inline-flex;
+            background: #f1f5f9;
+            padding: 4px;
+            border-radius: 12px;
+            gap: 2px;
+        }
+
+        .view-toggle button {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #64748b;
+            transition: all 0.2s;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .view-toggle button:hover { color: #334155; }
+
+        .view-toggle button.active {
+            background: white;
+            color: #0f172a;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+        }
+
+        .user-card {
+            background: #ffffff;
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            border-radius: 20px;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+            position: relative;
+        }
+
+        .user-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.1);
+            border-color: rgba(0, 0, 0, 0.1);
+        }
+
+        .table-container {
+            background: white;
+            border: 1px solid rgba(0, 0, 0, 0.05);
+            border-radius: 16px;
+            overflow: hidden;
+        }
+
+        .users-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .users-table thead {
+            background: #fafafa;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .users-table th {
+            padding: 14px 20px;
+            text-align: left;
+            font-size: 11px;
+            font-weight: 600;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            white-space: nowrap;
+        }
+
+        .users-table td {
+            padding: 16px 20px;
+            font-size: 14px;
+            color: #334155;
+            border-bottom: 1px solid #f1f5f9;
+            vertical-align: middle;
+        }
+
+        .users-table tbody tr {
+            transition: background 0.15s;
+            cursor: pointer;
+        }
+
+        .users-table tbody tr:hover { background: #fafafa; }
+        .users-table tbody tr:last-child td { border-bottom: none; }
+
+        .avatar {
+            width: 44px;
+            height: 44px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 14px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .role-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 100px;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.01em;
+            text-transform: capitalize;
+        }
+
+        .btn-primary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 18px;
+            background: #0f172a;
+            color: white;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.2s;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+        }
+
+        .btn-primary:hover {
+            background: #1e293b;
+            transform: translateY(-1px);
+            box-shadow: 0 10px 20px -8px rgba(15, 23, 42, 0.3);
+        }
+
+        .btn-ghost {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px 14px;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #475569;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+
+        .btn-ghost:hover {
+            border-color: #cbd5e1;
+            background: #f8fafc;
+            color: #0f172a;
+        }
+
+        .btn-danger {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px 14px;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #b91c1c;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+
+        .btn-danger:hover {
+            background: #fee2e2;
+            border-color: #fca5a5;
+        }
+
+        .spinner {
+            border: 3px solid #f1f5f9;
+            border-top-color: #0f172a;
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(12px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .fade-in { animation: fadeInUp 0.5s cubic-bezier(0.4, 0, 0.2, 1) both; }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            background: white;
+            border: 1px solid rgba(0, 0, 0, 0.05);
+            border-radius: 20px;
+        }
+
+        .empty-icon {
+            width: 72px;
+            height: 72px;
+            margin: 0 auto 20px;
+            background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.5);
+            backdrop-filter: blur(8px);
+            z-index: 50;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 20px;
+            max-width: 760px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            animation: fadeInUp 0.3s;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 10px 14px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 14px;
+            background: white;
+            color: #0f172a;
+            outline: none;
+            transition: all 0.2s;
+        }
+
+        .form-input:focus {
+            border-color: #0f172a;
+            box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.05);
+        }
+
+        .form-label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: #475569;
+            margin-bottom: 6px;
+        }
+
+        body.night-mode {
+            background: #0b1220;
+            color: #e2e8f0;
+        }
+
+        body.night-mode .page-header-bg {
+            background: linear-gradient(135deg, #0f172a 0%, #111827 100%);
+            border-bottom-color: rgba(148, 163, 184, 0.15);
+        }
+
+        body.night-mode .page-title,
+        body.night-mode .text-slate-900,
+        body.night-mode .text-gray-900 {
+            color: #e2e8f0 !important;
+        }
+
+        body.night-mode .page-subtitle,
+        body.night-mode .text-slate-500,
+        body.night-mode .text-slate-600,
+        body.night-mode .text-slate-700,
+        body.night-mode .text-gray-500,
+        body.night-mode .text-gray-600,
+        body.night-mode .text-gray-700 {
+            color: #94a3b8 !important;
+        }
+
+        body.night-mode .stat-card,
+        body.night-mode .user-card,
+        body.night-mode .table-container,
+        body.night-mode .empty-state,
+        body.night-mode .bg-white,
+        body.night-mode .search-input,
+        body.night-mode .filter-chip,
+        body.night-mode .btn-ghost,
+        body.night-mode .view-toggle button.active,
+        body.night-mode .form-input,
+        body.night-mode .modal-content {
+            background: #0f172a !important;
+            border-color: rgba(148, 163, 184, 0.2) !important;
+            color: #e2e8f0 !important;
+        }
+
+        body.night-mode .view-toggle,
+        body.night-mode .users-table thead,
+        body.night-mode .empty-icon,
+        body.night-mode .modal-backdrop {
+            background: #111827 !important;
+            border-color: rgba(148, 163, 184, 0.2) !important;
+        }
+
+        body.night-mode .users-table td {
+            border-bottom-color: rgba(148, 163, 184, 0.18);
+        }
+
+        body.night-mode .users-table tbody tr:hover {
+            background: rgba(148, 163, 184, 0.08);
+        }
+
+        body.night-mode .filter-chip.active {
+            background: #2563eb !important;
+            border-color: #2563eb !important;
+            color: #ffffff !important;
+        }
+
+        @media (max-width: 768px) {
+            .page-title { font-size: 26px; }
+            .hide-mobile { display: none; }
+            .users-table { min-width: 760px; }
+        }
+
+        @media (max-width: 640px) {
+            .filter-chip.theme-toggle {
+                margin-left: 0;
+            }
+        }
+    </style>
 </head>
-<body class="bg-gray-50 min-h-screen">
+<body class="min-h-screen">
 
     <%- include('partials/nav', { activePage: 'users' }) %>
 
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        
-        <!-- Page Header -->
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-            <div>
-                <h1 class="ds-page-title">Users</h1>
-                <p class="ds-page-subtitle">Manage team members and access</p>
-            </div>
-            <button onclick="openAddUserModal()" class="ds-btn ds-btn-md ds-btn-primary">
-                <svg class="ds-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
-                </svg>
-                Add User
-            </button>
-        </div>
-
-        <!-- Stats Cards -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-            <div class="ds-stat-card">
-                <div class="ds-stat-value text-gray-900" id="totalUsers">0</div>
-                <div class="ds-stat-label mt-1">Total Users</div>
-            </div>
-            <div class="ds-stat-card">
-                <div class="ds-stat-value text-teal-600" id="adminCount">0</div>
-                <div class="ds-stat-label mt-1">Admins</div>
-            </div>
-            <div class="ds-stat-card">
-                <div class="ds-stat-value text-teal-600" id="subadminCount">0</div>
-                <div class="ds-stat-label mt-1">Sub-Admins</div>
-            </div>
-            <div class="ds-stat-card">
-                <div class="ds-stat-value text-emerald-600" id="devCount">0</div>
-                <div class="ds-stat-label mt-1">Developers</div>
-            </div>
-        </div>
-
-        <!-- Filter Tabs -->
-        <div class="flex gap-2 mb-6 overflow-x-auto pb-2">
-            <button onclick="filterUsers('all')" id="filter-all" class="ds-btn ds-btn-sm ds-btn-primary">All</button>
-            <button onclick="filterUsers('admin')" id="filter-admin" class="ds-btn ds-btn-sm ds-btn-secondary">Admin</button>
-            <button onclick="filterUsers('subadmin')" id="filter-subadmin" class="ds-btn ds-btn-sm ds-btn-secondary">Sub-Admin</button>
-            <button onclick="filterUsers('developer')" id="filter-developer" class="ds-btn ds-btn-sm ds-btn-secondary">Developer</button>
-        </div>
-
-        <!-- Users Grid -->
-        <div id="usersGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
-            <!-- Loading -->
-            <div class="col-span-full text-center py-10">
-                <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-teal-600 mx-auto"></div>
-                <p class="text-gray-500 mt-3">Loading users...</p>
-            </div>
-        </div>
-
-    </main>
-
-    <!-- Add User Modal -->
-    <div id="addUserModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl w-full max-w-md sm:max-w-lg md:max-w-xl lg:max-w-2xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
-            <div class="flex items-center justify-between mb-4 sm:mb-6">
-                <h3 class="text-lg sm:text-xl font-bold text-gray-900">Add New User</h3>
-                <button onclick="closeModal('addUserModal')" class="p-2 hover:bg-gray-100 rounded-lg">
-                    <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+    <div class="page-header-bg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h1 class="page-title">Users</h1>
+                    <p class="page-subtitle">Manage team members and access control</p>
+                </div>
+                <button onclick="openAddUserModal()" class="btn-primary">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
                     </svg>
+                    Add User
                 </button>
-            </div>
-            
-            <div id="addUserError" class="hidden mb-4 p-3 bg-red-50 text-red-600 rounded-lg text-sm"></div>
-            
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div class="md:col-span-2">
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Full Name *</label>
-                    <input type="text" id="newUserName" class="ds-input" placeholder="John Doe">
-                </div>
-                <div class="md:col-span-2">
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Email *</label>
-                    <input type="email" id="newUserEmail" class="ds-input" placeholder="john@example.com">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Password *</label>
-                    <input type="password" id="newUserPassword" class="ds-input" placeholder="Min 6 characters">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Role *</label>
-                    <select id="newUserRole" class="ds-input bg-white">
-                        <option value="developer">Developer</option>
-                        <option value="subadmin">Sub-Admin</option>
-                        <option value="admin">Admin</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Phone</label>
-                    <input type="tel" id="newUserPhone" class="ds-input" placeholder="+1 234 567 8900">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Hourly Rate (₹)</label>
-                    <input type="number" id="newUserRate" class="ds-input" placeholder="500">
-                </div>
-            </div>
-            
-            <div class="flex flex-col sm:flex-row gap-3 mt-6">
-                <button onclick="closeModal('addUserModal')" class="flex-1 ds-btn ds-btn-md ds-btn-outline">Cancel</button>
-                <button onclick="createUser()" id="createUserBtn" class="flex-1 ds-btn ds-btn-md ds-btn-primary">Create User</button>
             </div>
         </div>
     </div>
 
-    <!-- View/Edit User Modal -->
-    <div id="viewUserModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl w-full max-w-md sm:max-w-lg p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
-            <div class="flex items-center justify-between mb-4 sm:mb-6">
-                <h3 class="text-lg sm:text-xl font-bold text-gray-900">User Details</h3>
-                <button onclick="closeModal('viewUserModal')" class="p-2 hover:bg-gray-100 rounded-lg">
-                    <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-8">
+            <div class="stat-card fade-in" style="--accent: #0f172a;">
+                <div class="stat-icon" style="background: #f1f5f9;">
+                    <svg class="w-5 h-5 text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                </div>
+                <p class="text-2xl md:text-3xl font-bold text-slate-900" id="totalUsers">0</p>
+                <p class="text-xs font-medium text-slate-500 mt-1">Total Users</p>
+            </div>
+            <div class="stat-card fade-in" style="--accent: #0f766e; animation-delay: 0.05s;">
+                <div class="stat-icon" style="background: #ccfbf1;">
+                    <svg class="w-5 h-5 text-teal-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5.121 17.804A8.962 8.962 0 0112 15c2.24 0 4.287.82 5.879 2.178M15 11a3 3 0 11-6 0 3 3 0 016 0zM12 2a10 10 0 100 20 10 10 0 000-20z"/>
+                    </svg>
+                </div>
+                <p class="text-2xl md:text-3xl font-bold text-teal-700" id="adminCount">0</p>
+                <p class="text-xs font-medium text-slate-500 mt-1">Admins</p>
+            </div>
+            <div class="stat-card fade-in" style="--accent: #0891b2; animation-delay: 0.1s;">
+                <div class="stat-icon" style="background: #cffafe;">
+                    <svg class="w-5 h-5 text-cyan-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M9 20H4v-2a3 3 0 015.356-1.857M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                </div>
+                <p class="text-2xl md:text-3xl font-bold text-cyan-700" id="subadminCount">0</p>
+                <p class="text-xs font-medium text-slate-500 mt-1">Sub-Admins</p>
+            </div>
+            <div class="stat-card fade-in" style="--accent: #16a34a; animation-delay: 0.15s;">
+                <div class="stat-icon" style="background: #dcfce7;">
+                    <svg class="w-5 h-5 text-emerald-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2"/>
+                    </svg>
+                </div>
+                <p class="text-2xl md:text-3xl font-bold text-emerald-700" id="devCount">0</p>
+                <p class="text-xs font-medium text-slate-500 mt-1">Developers</p>
+            </div>
+        </div>
+
+        <div class="bg-white border border-slate-100 rounded-2xl p-4 mb-6 shadow-sm">
+            <div class="flex flex-col lg:flex-row gap-4">
+                <div class="relative flex-1 min-w-0">
+                    <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    </svg>
+                    <input type="text" id="searchInput" placeholder="Search users, roles, emails..." class="search-input">
+                </div>
+
+                <div class="flex items-center gap-2 overflow-x-auto pb-1 -mb-1 lg:pb-0 lg:mb-0" style="scrollbar-width: none;">
+                    <button class="filter-chip active" data-filter="all">All</button>
+                    <button class="filter-chip" data-filter="admin">Admin</button>
+                    <button class="filter-chip" data-filter="subadmin">Sub-Admin</button>
+                    <button class="filter-chip" data-filter="developer">Developer</button>
+                </div>
+
+                <div class="view-toggle self-start lg:self-auto">
+                    <button id="gridViewBtn" class="active" type="button">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
+                        </svg>
+                        <span class="hidden sm:inline">Grid</span>
+                    </button>
+                    <button id="tableViewBtn" type="button">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+                        </svg>
+                        <span class="hidden sm:inline">Table</span>
+                    </button>
+                </div>
+
+                <button id="themeToggleBtn" type="button" class="filter-chip theme-toggle">Night Mode</button>
+            </div>
+        </div>
+
+        <div id="loadingState" class="flex items-center justify-center py-20">
+            <div class="spinner"></div>
+            <span class="ml-3 text-slate-500 text-sm font-medium">Loading users...</span>
+        </div>
+
+        <div id="gridView" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 hidden"></div>
+
+        <div id="tableView" class="table-container hidden overflow-x-auto">
+            <table class="users-table">
+                <thead>
+                    <tr>
+                        <th>User</th>
+                        <th>Role</th>
+                        <th class="hide-mobile">Phone</th>
+                        <th>Rate</th>
+                        <th>Projects</th>
+                        <th class="hide-mobile">Joined</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+
+        <div id="emptyState" class="hidden">
+            <div class="empty-state">
+                <div class="empty-icon">
+                    <svg class="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M9 20H4v-2a3 3 0 015.356-1.857M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                </div>
+                <h3 class="text-lg font-semibold text-slate-900 mb-2">No users found</h3>
+                <p class="text-sm text-slate-500 mb-6 max-w-sm mx-auto">Try changing search/filters or add a new user.</p>
+                <button onclick="openAddUserModal()" class="btn-primary inline-flex">Add User</button>
+            </div>
+        </div>
+    </main>
+
+    <div id="addUserModal" class="modal-backdrop hidden">
+        <div class="modal-content">
+            <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-900">Add New User</h2>
+                    <p class="text-sm text-slate-500 mt-1">Create a user and assign role/access</p>
+                </div>
+                <button onclick="closeModal('addUserModal')" class="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center transition">
+                    <svg class="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
                 </button>
             </div>
-            
-            <div class="text-center mb-6">
-                <div class="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-full bg-teal-500 flex items-center justify-center text-white text-2xl sm:text-3xl font-bold" id="viewUserAvatar">JD</div>
-                <h4 class="text-lg sm:text-xl font-bold text-gray-900 mt-4" id="viewUserName">John Doe</h4>
-                <p class="text-gray-500 text-sm sm:text-base" id="viewUserEmail">john@example.com</p>
+            <div class="p-6">
+                <div id="addUserError" class="hidden mb-4 p-3 bg-red-50 text-red-600 rounded-lg text-sm"></div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="md:col-span-2">
+                        <label class="form-label">Full Name *</label>
+                        <input type="text" id="newUserName" class="form-input" placeholder="John Doe">
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="form-label">Email *</label>
+                        <input type="email" id="newUserEmail" class="form-input" placeholder="john@example.com">
+                    </div>
+                    <div>
+                        <label class="form-label">Password *</label>
+                        <input type="password" id="newUserPassword" class="form-input" placeholder="Min 6 characters">
+                    </div>
+                    <div>
+                        <label class="form-label">Role *</label>
+                        <select id="newUserRole" class="form-input">
+                            <option value="developer">Developer</option>
+                            <option value="subadmin">Sub-Admin</option>
+                            <option value="admin">Admin</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Phone</label>
+                        <input type="tel" id="newUserPhone" class="form-input" placeholder="+1 234 567 8900">
+                    </div>
+                    <div>
+                        <label class="form-label">Hourly Rate (Rs)</label>
+                        <input type="number" id="newUserRate" class="form-input" placeholder="500">
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-3 mt-6">
+                    <button onclick="closeModal('addUserModal')" class="btn-ghost flex-1">Cancel</button>
+                    <button onclick="createUser()" id="createUserBtn" class="btn-primary flex-1">Create User</button>
+                </div>
             </div>
-            
-            <div class="space-y-3 mb-6">
-                <div class="flex justify-between py-2 border-b border-gray-100">
-                    <span class="text-gray-500 text-sm sm:text-base">Role</span>
-                    <span class="font-medium capitalize text-sm sm:text-base" id="viewUserRole">Developer</span>
+        </div>
+    </div>
+
+    <div id="viewUserModal" class="modal-backdrop hidden">
+        <div class="modal-content" style="max-width: 560px;">
+            <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-900">User Details</h2>
+                    <p class="text-sm text-slate-500 mt-1">Profile, role and access summary</p>
                 </div>
-                <div class="flex justify-between py-2 border-b border-gray-100">
-                    <span class="text-gray-500 text-sm sm:text-base">Phone</span>
-                    <span class="font-medium text-sm sm:text-base" id="viewUserPhone">-</span>
-                </div>
-                <div class="flex justify-between py-2 border-b border-gray-100">
-                    <span class="text-gray-500 text-sm sm:text-base">Hourly Rate</span>
-                    <span class="font-medium text-sm sm:text-base" id="viewUserRate">₹0/hr</span>
-                </div>
-                <div class="flex justify-between py-2 border-b border-gray-100">
-                    <span class="text-gray-500 text-sm sm:text-base">Projects</span>
-                    <span class="font-medium text-sm sm:text-base" id="viewUserProjects">0</span>
-                </div>
-                <div class="flex justify-between py-2">
-                    <span class="text-gray-500 text-sm sm:text-base">Joined</span>
-                    <span class="font-medium text-sm sm:text-base" id="viewUserJoined">-</span>
-                </div>
+                <button onclick="closeModal('viewUserModal')" class="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center transition">
+                    <svg class="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
             </div>
-            
-            <div class="flex flex-col sm:flex-row gap-3">
-                <button onclick="closeModal('viewUserModal')" class="flex-1 ds-btn ds-btn-md ds-btn-outline">Close</button>
-                <button onclick="deleteSelectedUser()" id="deleteUserBtn" class="ds-btn ds-btn-md ds-btn-danger">Delete</button>
+
+            <div class="p-6">
+                <div class="text-center mb-6">
+                    <div class="w-20 h-20 mx-auto rounded-2xl bg-slate-900 flex items-center justify-center text-white text-2xl font-bold" id="viewUserAvatar">JD</div>
+                    <h4 class="text-xl font-bold text-slate-900 mt-4" id="viewUserName">John Doe</h4>
+                    <p class="text-slate-500" id="viewUserEmail">john@example.com</p>
+                </div>
+
+                <div class="space-y-3 mb-6">
+                    <div class="flex justify-between py-2 border-b border-slate-100">
+                        <span class="text-slate-500">Role</span>
+                        <span class="font-medium capitalize" id="viewUserRole">Developer</span>
+                    </div>
+                    <div class="flex justify-between py-2 border-b border-slate-100">
+                        <span class="text-slate-500">Phone</span>
+                        <span class="font-medium" id="viewUserPhone">-</span>
+                    </div>
+                    <div class="flex justify-between py-2 border-b border-slate-100">
+                        <span class="text-slate-500">Hourly Rate</span>
+                        <span class="font-medium" id="viewUserRate">Rs 0/hr</span>
+                    </div>
+                    <div class="flex justify-between py-2 border-b border-slate-100">
+                        <span class="text-slate-500">Projects</span>
+                        <span class="font-medium" id="viewUserProjects">0</span>
+                    </div>
+                    <div class="flex justify-between py-2">
+                        <span class="text-slate-500">Joined</span>
+                        <span class="font-medium" id="viewUserJoined">-</span>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <button onclick="closeModal('viewUserModal')" class="btn-ghost flex-1">Close</button>
+                    <button onclick="deleteSelectedUser()" id="deleteUserBtn" class="btn-danger">Delete</button>
+                </div>
             </div>
         </div>
     </div>
@@ -169,117 +717,251 @@
     <script src="/js/api.js"></script>
     <script>
         let users = [];
+        let filteredUsers = [];
         let currentUser = null;
         let currentFilter = 'all';
+        let currentView = 'grid';
+        let searchQuery = '';
         let selectedUserId = null;
 
-        const roleColors = {
-            admin: { bg: 'bg-teal-100', text: 'text-teal-700', gradient: 'bg-teal-600' },
-            subadmin: { bg: 'bg-cyan-100', text: 'text-cyan-700', gradient: 'bg-teal-500' },
-            developer: { bg: 'bg-emerald-100', text: 'text-emerald-700', gradient: 'bg-emerald-500' }
+        const NIGHT_MODE_KEY = 'usersNightModeEnabled';
+
+        const roleConfig = {
+            admin: {
+                label: 'Admin',
+                bg: '#ccfbf1',
+                text: '#0f766e',
+                gradient: 'linear-gradient(135deg, #0f766e, #14b8a6)'
+            },
+            subadmin: {
+                label: 'Sub-Admin',
+                bg: '#cffafe',
+                text: '#0e7490',
+                gradient: 'linear-gradient(135deg, #0891b2, #22d3ee)'
+            },
+            developer: {
+                label: 'Developer',
+                bg: '#dcfce7',
+                text: '#166534',
+                gradient: 'linear-gradient(135deg, #16a34a, #4ade80)'
+            }
         };
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) {
+                return '';
+            }
+
+            return String(str).replace(/[&<>"']/g, m => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            }[m]));
+        }
+
+        function formatDate(dateString) {
+            if (!dateString) {
+                return '--';
+            }
+
+            try {
+                return new Date(dateString).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric'
+                });
+            } catch {
+                return '--';
+            }
+        }
+
+        function animateCount(id, target) {
+            const el = document.getElementById(id);
+            if (!el) {
+                return;
+            }
+
+            const start = parseInt(el.textContent, 10) || 0;
+            const duration = 600;
+            const steps = 30;
+            const increment = (target - start) / steps;
+            let current = start;
+            let step = 0;
+
+            const timer = setInterval(() => {
+                step += 1;
+                current += increment;
+                if (step >= steps) {
+                    el.textContent = target;
+                    clearInterval(timer);
+                } else {
+                    el.textContent = Math.round(current);
+                }
+            }, duration / steps);
+        }
+
+        function applyNightMode(isEnabled) {
+            document.body.classList.toggle('night-mode', isEnabled);
+            const btn = document.getElementById('themeToggleBtn');
+            if (btn) {
+                btn.textContent = isEnabled ? 'Day Mode' : 'Night Mode';
+                btn.classList.toggle('active', isEnabled);
+            }
+        }
+
+        function initNightMode() {
+            const enabled = localStorage.getItem(NIGHT_MODE_KEY) === '1';
+            applyNightMode(enabled);
+        }
 
         async function loadUsers() {
             try {
                 const result = await api.getUsers();
-                if (result.success) {
-                    users = result.data || [];
-                    updateStats();
-                    renderUsers();
-                } else {
-                    document.getElementById('usersGrid').innerHTML = `<p class="col-span-full text-center py-10 text-red-600">${result.error}</p>`;
+                if (!result.success) {
+                    showError(result.error || 'Failed to load users');
+                    return;
                 }
+
+                users = Array.isArray(result.data) ? result.data : [];
+                updateStats();
+                applyFilters();
             } catch (error) {
-                document.getElementById('usersGrid').innerHTML = '<p class="col-span-full text-center py-10 text-red-600">Connection failed</p>';
+                showError('Connection failed. Is server running?');
             }
+        }
+
+        function showError(message) {
+            const loadingState = document.getElementById('loadingState');
+            loadingState.classList.remove('hidden');
+            loadingState.innerHTML = `<p class="text-red-600 text-sm">${escapeHtml(message)}</p>`;
+            document.getElementById('gridView').classList.add('hidden');
+            document.getElementById('tableView').classList.add('hidden');
+            document.getElementById('emptyState').classList.add('hidden');
         }
 
         function updateStats() {
-            document.getElementById('totalUsers').textContent = users.length;
-            document.getElementById('adminCount').textContent = users.filter(u => u.role === 'admin').length;
-            document.getElementById('subadminCount').textContent = users.filter(u => u.role === 'subadmin').length;
-            document.getElementById('devCount').textContent = users.filter(u => u.role === 'developer').length;
+            animateCount('totalUsers', users.length);
+            animateCount('adminCount', users.filter(u => u.role === 'admin').length);
+            animateCount('subadminCount', users.filter(u => u.role === 'subadmin').length);
+            animateCount('devCount', users.filter(u => u.role === 'developer').length);
         }
 
-        function filterUsers(filter) {
-            currentFilter = filter;
-            
-            ['all', 'admin', 'subadmin', 'developer'].forEach(f => {
-                const btn = document.getElementById(`filter-${f}`);
-                if (f === filter) {
-                    btn.className = 'ds-btn ds-btn-sm ds-btn-primary';
-                } else {
-                    btn.className = 'ds-btn ds-btn-sm ds-btn-secondary';
+        function applyFilters() {
+            filteredUsers = users.filter(user => {
+                if (currentFilter !== 'all' && user.role !== currentFilter) {
+                    return false;
                 }
+
+                if (searchQuery) {
+                    const haystack = `${user.name || ''} ${user.email || ''} ${user.phone || ''} ${user.role || ''}`.toLowerCase();
+                    if (!haystack.includes(searchQuery)) {
+                        return false;
+                    }
+                }
+
+                return true;
             });
-            
-            renderUsers();
+
+            render();
         }
 
-        function renderUsers() {
-            const container = document.getElementById('usersGrid');
-            const filteredUsers = currentFilter === 'all' ? users : users.filter(u => u.role === currentFilter);
-            
+        function render() {
+            document.getElementById('loadingState').classList.add('hidden');
+
             if (filteredUsers.length === 0) {
-                container.innerHTML = `
-                    <div class="col-span-full text-center py-10">
-                        <div class="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                            <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>
-                            </svg>
-                        </div>
-                        <p class="text-gray-500">No users found</p>
-                    </div>
-                `;
+                document.getElementById('gridView').classList.add('hidden');
+                document.getElementById('tableView').classList.add('hidden');
+                document.getElementById('emptyState').classList.remove('hidden');
                 return;
             }
-            
-            container.innerHTML = filteredUsers.map(user => {
-                const role = roleColors[user.role] || roleColors.developer;
-                const initials = user.name?.split(' ').map(n => n[0]).join('').substring(0, 2) || 'U';
-                
+
+            document.getElementById('emptyState').classList.add('hidden');
+
+            if (currentView === 'grid') {
+                renderGrid();
+                document.getElementById('gridView').classList.remove('hidden');
+                document.getElementById('tableView').classList.add('hidden');
+            } else {
+                renderTable();
+                document.getElementById('tableView').classList.remove('hidden');
+                document.getElementById('gridView').classList.add('hidden');
+            }
+        }
+
+        function renderGrid() {
+            const container = document.getElementById('gridView');
+
+            container.innerHTML = filteredUsers.map((user, index) => {
+                const role = roleConfig[user.role] || roleConfig.developer;
+                const initials = (user.name || 'U')
+                    .split(' ')
+                    .map(n => n[0] || '')
+                    .join('')
+                    .substring(0, 2)
+                    .toUpperCase();
+
                 return `
-                    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 sm:p-6 hover:shadow-md transition-all cursor-pointer" onclick="viewUser('${user._id}')">
-                        <div class="flex items-start justify-between mb-3 sm:mb-4">
-                            <div class="w-12 h-12 sm:w-14 sm:h-14 ${role.gradient} rounded-full flex items-center justify-center text-white text-lg sm:text-xl font-bold">
-                                ${initials}
+                    <div class="user-card fade-in" style="animation-delay: ${index * 0.04}s;" onclick="viewUser('${user._id}')">
+                        <div class="p-5">
+                            <div class="flex items-start justify-between gap-3 mb-4">
+                                <div class="avatar" style="background: ${role.gradient};">${escapeHtml(initials)}</div>
+                                <span class="role-pill" style="background:${role.bg}; color:${role.text};">${role.label}</span>
                             </div>
-                            <span class="px-2 sm:px-3 py-1 text-xs font-semibold rounded-full ${role.bg} ${role.text} capitalize">${user.role}</span>
-                        </div>
-                        <h3 class="text-base sm:text-lg font-bold text-gray-900 mb-1 truncate">${user.name}</h3>
-                        <p class="text-gray-500 text-xs sm:text-sm mb-3 sm:mb-4 truncate">${user.email}</p>
-                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between text-xs sm:text-sm gap-1 sm:gap-0">
-                            <span class="text-gray-400">Rate: <span class="text-gray-700 font-medium">₹${user.hourlyRate || 0}/hr</span></span>
-                            <span class="text-gray-400">${user.projectCount || 0} projects</span>
+
+                            <h3 class="text-base font-bold text-slate-900 truncate">${escapeHtml(user.name || '--')}</h3>
+                            <p class="text-xs text-slate-500 truncate mt-1">${escapeHtml(user.email || '--')}</p>
+
+                            <div class="mt-4 pt-4 border-t border-slate-100 space-y-2">
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="text-slate-500">Hourly Rate</span>
+                                    <span class="font-semibold text-slate-700">Rs ${Number(user.hourlyRate || 0)}/hr</span>
+                                </div>
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="text-slate-500">Projects</span>
+                                    <span class="font-semibold text-slate-700">${Number(user.projectCount || 0)}</span>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 `;
             }).join('');
         }
 
-        function viewUser(userId) {
-            const user = users.find(u => u._id === userId);
-            if (!user) return;
-            
-            selectedUserId = userId;
-            const role = roleColors[user.role] || roleColors.developer;
-            const initials = user.name?.split(' ').map(n => n[0]).join('').substring(0, 2) || 'U';
-            
-            document.getElementById('viewUserAvatar').textContent = initials;
-            document.getElementById('viewUserAvatar').className = `w-20 h-20 mx-auto rounded-full ${role.gradient} flex items-center justify-center text-white text-3xl font-bold`;
-            document.getElementById('viewUserName').textContent = user.name;
-            document.getElementById('viewUserEmail').textContent = user.email;
-            document.getElementById('viewUserRole').textContent = user.role;
-            document.getElementById('viewUserPhone').textContent = user.phone || '-';
-            document.getElementById('viewUserRate').textContent = `₹${user.hourlyRate || 0}/hr`;
-            document.getElementById('viewUserProjects').textContent = user.projectCount || 0;
-            document.getElementById('viewUserJoined').textContent = formatDate(user.createdAt);
-            
-            // Hide delete button for self
-            const deleteBtn = document.getElementById('deleteUserBtn');
-            deleteBtn.style.display = user._id === currentUser._id ? 'none' : 'block';
-            
-            document.getElementById('viewUserModal').classList.remove('hidden');
+        function renderTable() {
+            const tbody = document.getElementById('tableBody');
+
+            tbody.innerHTML = filteredUsers.map(user => {
+                const role = roleConfig[user.role] || roleConfig.developer;
+                const initials = (user.name || 'U')
+                    .split(' ')
+                    .map(n => n[0] || '')
+                    .join('')
+                    .substring(0, 2)
+                    .toUpperCase();
+
+                return `
+                    <tr onclick="viewUser('${user._id}')">
+                        <td>
+                            <div class="flex items-center gap-3">
+                                <div class="avatar" style="width:38px;height:38px;border-radius:12px;font-size:12px;background:${role.gradient};">${escapeHtml(initials)}</div>
+                                <div class="min-w-0">
+                                    <div class="font-semibold text-slate-900 truncate max-w-[220px]">${escapeHtml(user.name || '--')}</div>
+                                    <div class="text-xs text-slate-500 truncate max-w-[220px]">${escapeHtml(user.email || '--')}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="role-pill" style="background:${role.bg}; color:${role.text};">${role.label}</span>
+                        </td>
+                        <td class="hide-mobile">${escapeHtml(user.phone || '--')}</td>
+                        <td>Rs ${Number(user.hourlyRate || 0)}/hr</td>
+                        <td>${Number(user.projectCount || 0)}</td>
+                        <td class="hide-mobile">${formatDate(user.createdAt)}</td>
+                    </tr>
+                `;
+            }).join('');
         }
 
         function openAddUserModal() {
@@ -291,6 +973,18 @@
             document.getElementById(id).classList.add('hidden');
         }
 
+        function viewUser(userId) {
+            openUserDetail(userId);
+        }
+
+        function openUserDetail(userId) {
+            if (!userId) {
+                return;
+            }
+
+            window.location.href = `/user-detail?id=${encodeURIComponent(userId)}`;
+        }
+
         async function createUser() {
             const name = document.getElementById('newUserName').value.trim();
             const email = document.getElementById('newUserEmail').value.trim();
@@ -298,25 +992,25 @@
             const role = document.getElementById('newUserRole').value;
             const phone = document.getElementById('newUserPhone').value.trim();
             const hourlyRate = document.getElementById('newUserRate').value;
-            
+
             const errorEl = document.getElementById('addUserError');
-            
+
             if (!name || !email || !password) {
                 errorEl.textContent = 'Name, email, and password are required';
                 errorEl.classList.remove('hidden');
                 return;
             }
-            
+
             if (password.length < 6) {
                 errorEl.textContent = 'Password must be at least 6 characters';
                 errorEl.classList.remove('hidden');
                 return;
             }
-            
+
             const btn = document.getElementById('createUserBtn');
             btn.disabled = true;
             btn.textContent = 'Creating...';
-            
+
             try {
                 const result = await api.createUser({
                     name,
@@ -326,10 +1020,9 @@
                     phone: phone || undefined,
                     hourlyRate: hourlyRate ? Number(hourlyRate) : undefined
                 });
-                
+
                 if (result.success) {
                     closeModal('addUserModal');
-                    // Reset form
                     document.getElementById('newUserName').value = '';
                     document.getElementById('newUserEmail').value = '';
                     document.getElementById('newUserPassword').value = '';
@@ -344,16 +1037,25 @@
                 errorEl.textContent = 'Connection failed';
                 errorEl.classList.remove('hidden');
             }
-            
+
             btn.disabled = false;
             btn.textContent = 'Create User';
         }
 
         async function deleteSelectedUser() {
-            if (!selectedUserId) return;
-            
-            if (!confirm('Are you sure you want to delete this user?')) return;
-            
+            if (!currentUser || currentUser.role !== 'admin') {
+                alert('Only admin can delete users');
+                return;
+            }
+
+            if (!selectedUserId) {
+                return;
+            }
+
+            if (!confirm('Are you sure you want to delete this user?')) {
+                return;
+            }
+
             try {
                 const result = await api.deleteUser(selectedUserId);
                 if (result.success) {
@@ -367,9 +1069,52 @@
             }
         }
 
-        function logout() {
-            api.logout();
-            window.location.href = '/login';
+        function bindEvents() {
+            document.getElementById('searchInput').addEventListener('input', e => {
+                searchQuery = e.target.value.trim().toLowerCase();
+                applyFilters();
+            });
+
+            document.querySelectorAll('.filter-chip[data-filter]').forEach(chip => {
+                chip.addEventListener('click', () => {
+                    document.querySelectorAll('.filter-chip[data-filter]').forEach(c => c.classList.remove('active'));
+                    chip.classList.add('active');
+                    currentFilter = chip.dataset.filter;
+                    applyFilters();
+                });
+            });
+
+            document.getElementById('gridViewBtn').addEventListener('click', () => {
+                currentView = 'grid';
+                document.getElementById('gridViewBtn').classList.add('active');
+                document.getElementById('tableViewBtn').classList.remove('active');
+                render();
+            });
+
+            document.getElementById('tableViewBtn').addEventListener('click', () => {
+                currentView = 'table';
+                document.getElementById('tableViewBtn').classList.add('active');
+                document.getElementById('gridViewBtn').classList.remove('active');
+                render();
+            });
+
+            document.getElementById('themeToggleBtn').addEventListener('click', () => {
+                const willEnableNight = !document.body.classList.contains('night-mode');
+                localStorage.setItem(NIGHT_MODE_KEY, willEnableNight ? '1' : '0');
+                applyNightMode(willEnableNight);
+            });
+
+            document.getElementById('addUserModal').addEventListener('click', e => {
+                if (e.target.id === 'addUserModal') {
+                    closeModal('addUserModal');
+                }
+            });
+
+            document.getElementById('viewUserModal').addEventListener('click', e => {
+                if (e.target.id === 'viewUserModal') {
+                    closeModal('viewUserModal');
+                }
+            });
         }
 
         async function init() {
@@ -377,28 +1122,37 @@
                 window.location.href = '/login';
                 return;
             }
-            
+
             currentUser = api.getUser();
             if (!currentUser || !currentUser.name) {
                 window.location.href = '/login';
                 return;
             }
-            
-            // Only admin can access this page
-            if (currentUser.role !== 'admin') {
+
+            if (!['admin', 'subadmin'].includes(currentUser.role)) {
                 window.location.href = '/my-work';
                 return;
             }
-            
-            document.getElementById('userName').textContent = currentUser.name;
-            document.getElementById('userInitials').textContent = currentUser.name.split(' ').map(n => n[0]).join('').substring(0, 2);
-            
-            await loadUsers();
-        }
 
-        function toggleMobileMenu() {
-            const menu = document.getElementById('mobileMenu');
-            menu.classList.toggle('hidden');
+            if (currentUser.role === 'subadmin') {
+                const roleSelect = document.getElementById('newUserRole');
+                if (roleSelect) {
+                    roleSelect.innerHTML = '<option value="developer">Developer</option>';
+                }
+            }
+
+            const userNameEl = document.getElementById('userName');
+            const userInitialsEl = document.getElementById('userInitials');
+            if (userNameEl) {
+                userNameEl.textContent = currentUser.name;
+            }
+            if (userInitialsEl) {
+                userInitialsEl.textContent = currentUser.name.split(' ').map(n => n[0]).join('').substring(0, 2);
+            }
+
+            initNightMode();
+            bindEvents();
+            await loadUsers();
         }
 
         init();

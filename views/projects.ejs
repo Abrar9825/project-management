@@ -6,57 +6,740 @@
     <title>Projects | Project Control System</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="/css/design-system.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+
+        body {
+            background: #fafafa;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #d4d4d8; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #a1a1aa; }
+
+        .page-header-bg {
+            background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.04);
+        }
+
+        .stat-card {
+            background: #ffffff;
+            border: 1px solid rgba(0, 0, 0, 0.05);
+            border-radius: 16px;
+            padding: 20px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--accent, transparent);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.08);
+            border-color: rgba(0, 0, 0, 0.08);
+        }
+
+        .stat-card:hover::before { opacity: 1; }
+
+        .stat-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 12px;
+        }
+
+        .project-card {
+            background: #ffffff;
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            border-radius: 20px;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+            position: relative;
+        }
+
+        .project-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.1);
+            border-color: rgba(0, 0, 0, 0.1);
+        }
+
+        .card-header-gradient {
+            position: relative;
+            padding: 24px;
+            overflow: hidden;
+        }
+
+        .card-header-gradient::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at top right, rgba(255, 255, 255, 0.15), transparent 60%);
+            pointer-events: none;
+        }
+
+        .gradient-1 { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .gradient-2 { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+        .gradient-3 { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); }
+        .gradient-4 { background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%); }
+        .gradient-5 { background: linear-gradient(135deg, #fa709a 0%, #fee140 100%); }
+        .gradient-6 { background: linear-gradient(135deg, #30cfd0 0%, #330867 100%); }
+        .gradient-7 { background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%); }
+        .gradient-8 { background: linear-gradient(135deg, #5ee7df 0%, #b490ca 100%); }
+
+        .gradient-1-solid { background: #667eea; }
+        .gradient-2-solid { background: #f5576c; }
+        .gradient-3-solid { background: #4facfe; }
+        .gradient-4-solid { background: #43e97b; }
+        .gradient-5-solid { background: #fa709a; }
+        .gradient-6-solid { background: #30cfd0; }
+        .gradient-7-solid { background: #a8edea; }
+        .gradient-8-solid { background: #5ee7df; }
+
+        .progress-track {
+            background: #f1f5f9;
+            border-radius: 100px;
+            overflow: hidden;
+            height: 6px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            border-radius: 100px;
+            transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .progress-fill::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            animation: shimmer 2s infinite;
+        }
+
+        @keyframes shimmer {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 100px;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.01em;
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            position: relative;
+        }
+
+        .status-dot::after {
+            content: '';
+            position: absolute;
+            inset: -3px;
+            border-radius: 50%;
+            background: inherit;
+            opacity: 0.3;
+            animation: pulse-ring 2s infinite;
+        }
+
+        @keyframes pulse-ring {
+            0%,
+            100% {
+                transform: scale(1);
+                opacity: 0.3;
+            }
+            50% {
+                transform: scale(1.4);
+                opacity: 0;
+            }
+        }
+
+        .priority-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 10px;
+            border-radius: 8px;
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            backdrop-filter: blur(10px);
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+        }
+
+        .view-toggle {
+            display: inline-flex;
+            background: #f1f5f9;
+            padding: 4px;
+            border-radius: 12px;
+            gap: 2px;
+        }
+
+        .view-toggle button {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #64748b;
+            transition: all 0.2s;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .view-toggle button:hover { color: #334155; }
+
+        .view-toggle button.active {
+            background: white;
+            color: #0f172a;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 10px 14px 10px 40px;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            font-size: 14px;
+            transition: all 0.2s;
+            outline: none;
+        }
+
+        .search-input:focus {
+            border-color: #0f172a;
+            box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.05);
+        }
+
+        .filter-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 12px;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #475569;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .filter-chip:hover {
+            border-color: #cbd5e1;
+            background: #f8fafc;
+        }
+
+        .filter-chip.active {
+            background: #0f172a;
+            color: white;
+            border-color: #0f172a;
+        }
+
+        .table-container {
+            background: white;
+            border: 1px solid rgba(0, 0, 0, 0.05);
+            border-radius: 16px;
+            overflow: hidden;
+        }
+
+        .projects-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .projects-table thead {
+            background: #fafafa;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .projects-table th {
+            padding: 14px 20px;
+            text-align: left;
+            font-size: 11px;
+            font-weight: 600;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            white-space: nowrap;
+        }
+
+        .projects-table td {
+            padding: 16px 20px;
+            font-size: 14px;
+            color: #334155;
+            border-bottom: 1px solid #f1f5f9;
+            vertical-align: middle;
+        }
+
+        .projects-table tbody tr {
+            transition: background 0.15s;
+            cursor: pointer;
+        }
+
+        .projects-table tbody tr:hover { background: #fafafa; }
+        .projects-table tbody tr:last-child td { border-bottom: none; }
+
+        .avatar {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 2px solid white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 600;
+            color: white;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+        }
+
+        .avatar-sm {
+            width: 24px;
+            height: 24px;
+            font-size: 10px;
+        }
+
+        .action-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px 12px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 500;
+            transition: all 0.2s;
+            text-decoration: none;
+            border: 1px solid transparent;
+        }
+
+        .action-btn-primary {
+            background: #0f172a;
+            color: white;
+        }
+
+        .action-btn-primary:hover {
+            background: #1e293b;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15);
+        }
+
+        .action-btn-secondary {
+            background: #f8fafc;
+            color: #475569;
+            border-color: #e2e8f0;
+        }
+
+        .action-btn-secondary:hover {
+            background: white;
+            border-color: #cbd5e1;
+            color: #0f172a;
+        }
+
+        .stage-meta {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 10px 12px;
+            margin-bottom: 14px;
+        }
+
+        .stage-meta-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: 12px;
+            color: #64748b;
+            margin-bottom: 4px;
+        }
+
+        .stage-meta-row:last-child { margin-bottom: 0; }
+
+        .stage-meta strong {
+            color: #0f172a;
+            font-weight: 600;
+        }
+
+        .btn-primary {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 18px;
+            background: #0f172a;
+            color: white;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.2s;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+        }
+
+        .btn-primary:hover {
+            background: #1e293b;
+            transform: translateY(-1px);
+            box-shadow: 0 10px 20px -8px rgba(15, 23, 42, 0.3);
+        }
+
+        .spinner {
+            border: 3px solid #f1f5f9;
+            border-top-color: #0f172a;
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(12px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .fade-in { animation: fadeInUp 0.5s cubic-bezier(0.4, 0, 0.2, 1) both; }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+        }
+
+        .empty-icon {
+            width: 72px;
+            height: 72px;
+            margin: 0 auto 20px;
+            background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .page-title {
+            font-size: 32px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: #0f172a;
+            line-height: 1.2;
+        }
+
+        .page-subtitle {
+            font-size: 15px;
+            color: #64748b;
+            margin-top: 4px;
+        }
+
+        .filter-chip.theme-toggle {
+            min-width: 108px;
+            justify-content: center;
+        }
+
+        .hide-tablet { display: table-cell; }
+
+        .action-col { white-space: nowrap; }
+
+        @media (max-width: 768px) {
+            .page-title { font-size: 26px; }
+            .projects-table { font-size: 13px; }
+            .hide-mobile { display: none; }
+            .projects-table { min-width: 760px; }
+            .projects-table th,
+            .projects-table td {
+                padding: 10px 12px;
+            }
+        }
+
+        @media (max-width: 1024px) {
+            .hide-tablet { display: none; }
+            .action-col { display: none; }
+        }
+
+        @media (max-width: 640px) {
+            .stat-card { padding: 16px; }
+        }
+
+        body.night-mode {
+            background: #020617;
+            color: #e2e8f0;
+        }
+
+        body.night-mode .page-header-bg {
+            background: linear-gradient(135deg, #0b1220 0%, #0f172a 100%);
+            border-bottom-color: #1e293b;
+        }
+
+        body.night-mode .page-title { color: #e2e8f0; }
+        body.night-mode .page-subtitle { color: #94a3b8; }
+
+        body.night-mode .stat-card,
+        body.night-mode .table-container,
+        body.night-mode .project-card,
+        body.night-mode .empty-icon,
+        body.night-mode .bg-white,
+        body.night-mode .view-toggle button.active,
+        body.night-mode .search-input,
+        body.night-mode .filter-chip,
+        body.night-mode .status-pill,
+        body.night-mode .stage-meta {
+            background-color: #0f172a;
+            border-color: #1e293b;
+            color: #cbd5e1;
+        }
+
+        body.night-mode .view-toggle,
+        body.night-mode .empty-state,
+        body.night-mode .projects-table thead,
+        body.night-mode .progress-track,
+        body.night-mode .action-btn-secondary {
+            background: #111827;
+            border-color: #1e293b;
+            color: #cbd5e1;
+        }
+
+        body.night-mode .projects-table td {
+            border-bottom-color: #1e293b;
+            color: #cbd5e1;
+        }
+
+        body.night-mode .projects-table tbody tr:hover {
+            background: #131f34;
+        }
+
+        body.night-mode .search-input:focus,
+        body.night-mode .filter-chip.active,
+        body.night-mode .btn-primary,
+        body.night-mode .action-btn-primary {
+            border-color: #334155;
+        }
+
+        body.night-mode .text-slate-900,
+        body.night-mode .stage-meta strong,
+        body.night-mode .font-semibold,
+        body.night-mode .font-bold {
+            color: #e2e8f0 !important;
+        }
+
+        body.night-mode .text-slate-500,
+        body.night-mode .text-slate-600,
+        body.night-mode .text-slate-700,
+        body.night-mode .text-slate-400 {
+            color: #94a3b8 !important;
+        }
+
+        .reveal {
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.6s;
+        }
+
+        .reveal.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    </style>
 </head>
-<body class="bg-gray-50 min-h-screen">
+<body class="min-h-screen">
 
     <%- include('partials/nav', { activePage: 'projects' }) %>
 
+    <!-- Page Header -->
+    <div class="page-header-bg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h1 class="page-title">Projects</h1>
+                    <p class="page-subtitle">Manage and track all your projects in one place</p>
+                </div>
+                <a href="/add-project" class="btn-primary admin-only w-fit">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    New Project
+                </a>
+            </div>
+        </div>
+    </div>
+
     <!-- Main Content -->
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        
-        <!-- Page Header -->
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-            <div>
-                <h1 class="ds-page-title">Projects</h1>
-                <p class="ds-page-subtitle">Overview of all active projects</p>
-            </div>
-            <a href="/add-project" class="ds-btn ds-btn-md ds-btn-primary admin-only">
-                <svg class="ds-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-                </svg>
-                New Project
-            </a>
-        </div>
 
         <!-- Stats Overview -->
-        <div class="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8" id="statsOverview">
-            <div class="ds-stat-card text-center">
-                <p class="ds-stat-value text-gray-900" id="stat-total">0</p>
-                <p class="ds-stat-label mt-1">Total Projects</p>
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4 mb-8" id="statsOverview">
+            <div class="stat-card fade-in" style="--accent: #0f172a;">
+                <div class="stat-icon" style="background: #f1f5f9;">
+                    <svg class="w-5 h-5 text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+                    </svg>
+                </div>
+                <p class="text-2xl md:text-3xl font-bold text-slate-900" id="stat-total">0</p>
+                <p class="text-xs font-medium text-slate-500 mt-1">Total Projects</p>
             </div>
-            <div class="ds-stat-card text-center">
-                <p class="ds-stat-value text-emerald-600" id="stat-healthy">0</p>
-                <p class="ds-stat-label mt-1">On Track</p>
+            <div class="stat-card fade-in" style="--accent: #10b981; animation-delay: 0.05s;">
+                <div class="stat-icon" style="background: #ecfdf5;">
+                    <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </div>
+                <p class="text-2xl md:text-3xl font-bold text-emerald-600" id="stat-healthy">0</p>
+                <p class="text-xs font-medium text-slate-500 mt-1">On Track</p>
             </div>
-            <div class="ds-stat-card text-center">
-                <p class="ds-stat-value text-blue-600" id="stat-active">0</p>
-                <p class="ds-stat-label mt-1">In Progress</p>
+            <div class="stat-card fade-in" style="--accent: #3b82f6; animation-delay: 0.1s;">
+                <div class="stat-icon" style="background: #eff6ff;">
+                    <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                    </svg>
+                </div>
+                <p class="text-2xl md:text-3xl font-bold text-blue-600" id="stat-active">0</p>
+                <p class="text-xs font-medium text-slate-500 mt-1">In Progress</p>
             </div>
-            <div class="ds-stat-card text-center">
-                <p class="ds-stat-value text-amber-600" id="stat-atrisk">0</p>
-                <p class="ds-stat-label mt-1">At Risk</p>
+            <div class="stat-card fade-in" style="--accent: #f59e0b; animation-delay: 0.15s;">
+                <div class="stat-icon" style="background: #fffbeb;">
+                    <svg class="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                    </svg>
+                </div>
+                <p class="text-2xl md:text-3xl font-bold text-amber-600" id="stat-atrisk">0</p>
+                <p class="text-xs font-medium text-slate-500 mt-1">At Risk</p>
             </div>
-            <div class="ds-stat-card text-center col-span-2 lg:col-span-1">
-                <p class="ds-stat-value text-red-600" id="stat-critical">0</p>
-                <p class="ds-stat-label mt-1">Critical</p>
+            <div class="stat-card fade-in col-span-2 md:col-span-1" style="--accent: #ef4444; animation-delay: 0.2s;">
+                <div class="stat-icon" style="background: #fef2f2;">
+                    <svg class="w-5 h-5 text-red-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/>
+                    </svg>
+                </div>
+                <p class="text-2xl md:text-3xl font-bold text-red-600" id="stat-critical">0</p>
+                <p class="text-xs font-medium text-slate-500 mt-1">Critical</p>
             </div>
         </div>
 
-        <!-- Projects Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6" id="projectsGrid">
-            <div class="flex items-center justify-center py-12 col-span-full">
-                <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-teal-600"></div>
-                <span class="ml-3 text-gray-600">Loading projects...</span>
+        <!-- Toolbar: Search + Filters + View Toggle -->
+        <div class="bg-white border border-slate-100 rounded-2xl p-4 mb-6 shadow-sm">
+            <div class="flex flex-col lg:flex-row gap-4">
+                <!-- Search -->
+                <div class="relative flex-1 min-w-0">
+                    <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    </svg>
+                    <input type="text" id="searchInput" placeholder="Search projects, clients..." class="search-input">
+                </div>
+
+                <!-- Filter chips (scrollable on mobile) -->
+                <div class="flex items-center gap-2 overflow-x-auto pb-1 -mb-1 lg:pb-0 lg:mb-0" style="scrollbar-width: none;">
+                    <button class="filter-chip active" data-filter="all">All</button>
+                    <button class="filter-chip" data-filter="active">Active</button>
+                    <button class="filter-chip" data-filter="healthy">On Track</button>
+                    <button class="filter-chip" data-filter="at-risk">At Risk</button>
+                    <button class="filter-chip" data-filter="critical">Critical</button>
+                    <button class="filter-chip" data-filter="completed">Completed</button>
+                </div>
+
+                <!-- View Toggle -->
+                <div class="view-toggle self-start lg:self-auto">
+                    <button id="gridViewBtn" class="active">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
+                        </svg>
+                        <span class="hidden sm:inline">Grid</span>
+                    </button>
+                    <button id="tableViewBtn">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+                        </svg>
+                        <span class="hidden sm:inline">Table</span>
+                    </button>
+                </div>
+
+                <button id="themeToggleBtn" type="button" class="filter-chip theme-toggle">Night Mode</button>
+            </div>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loadingState" class="flex items-center justify-center py-20">
+            <div class="spinner"></div>
+            <span class="ml-3 text-slate-500 text-sm font-medium">Loading projects...</span>
+        </div>
+
+        <!-- Grid View -->
+        <div id="gridView" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 hidden"></div>
+
+        <!-- Table View -->
+        <div id="tableView" class="table-container hidden overflow-x-auto">
+            <table class="projects-table">
+                <thead>
+                    <tr>
+                        <th>Project</th>
+                        <th class="hide-mobile">Client</th>
+                        <th>Current Stage</th>
+                        <th>Progress</th>
+                        <th class="hide-mobile">Priority</th>
+                        <th class="hide-mobile">Team</th>
+                        <th class="text-right action-col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="hidden">
+            <div class="empty-state">
+                <div class="empty-icon">
+                    <svg class="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>
+                    </svg>
+                </div>
+                <h3 class="text-lg font-semibold text-slate-900 mb-2">No projects found</h3>
+                <p class="text-sm text-slate-500 mb-6 max-w-sm mx-auto">Try adjusting your filters or create a new project to get started.</p>
+                <a href="/add-project" class="btn-primary admin-only inline-flex">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    Create Project
+                </a>
             </div>
         </div>
 
@@ -66,29 +749,246 @@
     <script src="/js/api.js"></script>
     <script>
         let projects = [];
+        let filteredProjects = [];
         let currentUser = null;
-        
-        const cardGradients = ['card-gradient-1', 'card-gradient-2', 'card-gradient-3', 'card-gradient-4', 'card-gradient-5', 'card-gradient-6', 'card-gradient-7', 'card-gradient-8'];
+        let currentView = 'grid';
+        let currentFilter = 'all';
+        let searchQuery = '';
 
-        const projectStatusConfig = {
-            'active': { dot: 'bg-blue-500', label: 'In Progress', textColor: 'text-blue-600' },
-            'completed': { dot: 'bg-emerald-500', label: 'Completed', textColor: 'text-emerald-600' },
-            'on-hold': { dot: 'bg-amber-500', label: 'On Hold', textColor: 'text-amber-600' },
-            'cancelled': { dot: 'bg-red-500', label: 'Cancelled', textColor: 'text-red-600' }
-        };
+        const gradients = ['gradient-1', 'gradient-2', 'gradient-3', 'gradient-4', 'gradient-5', 'gradient-6', 'gradient-7', 'gradient-8'];
+        const gradientsSolid = ['gradient-1-solid', 'gradient-2-solid', 'gradient-3-solid', 'gradient-4-solid', 'gradient-5-solid', 'gradient-6-solid', 'gradient-7-solid', 'gradient-8-solid'];
 
         const healthConfig = {
-            'healthy': { dot: 'bg-emerald-500', label: 'On Track', textColor: 'text-emerald-600' },
-            'at-risk': { dot: 'bg-amber-500', label: 'At Risk', textColor: 'text-amber-600' },
-            'critical': { dot: 'bg-red-500', label: 'Critical', textColor: 'text-red-600' }
+            'healthy': { dot: '#10b981', bg: '#ecfdf5', color: '#059669', label: 'On Track' },
+            'at-risk': { dot: '#f59e0b', bg: '#fffbeb', color: '#d97706', label: 'At Risk' },
+            'critical': { dot: '#ef4444', bg: '#fef2f2', color: '#dc2626', label: 'Critical' }
         };
 
-        const projectPriorityConfig = {
-            'critical': { bg: 'bg-red-100', text: 'text-red-700' },
-            'high': { bg: 'bg-orange-100', text: 'text-orange-700' },
-            'medium': { bg: 'bg-blue-100', text: 'text-blue-700' },
-            'low': { bg: 'bg-gray-100', text: 'text-gray-600' }
+        const priorityConfig = {
+            'critical': { bg: '#fef2f2', color: '#dc2626', label: 'Critical' },
+            'high': { bg: '#fff7ed', color: '#ea580c', label: 'High' },
+            'medium': { bg: '#eff6ff', color: '#2563eb', label: 'Medium' },
+            'low': { bg: '#f8fafc', color: '#64748b', label: 'Low' }
         };
+
+        const stageStatusConfig = {
+            completed: { dot: '#10b981', bg: '#ecfdf5', color: '#047857', label: 'Completed' },
+            'in-progress': { dot: '#3b82f6', bg: '#eff6ff', color: '#1d4ed8', label: 'In Progress' },
+            pending: { dot: '#f59e0b', bg: '#fffbeb', color: '#b45309', label: 'Pending' },
+            blocked: { dot: '#ef4444', bg: '#fef2f2', color: '#b91c1c', label: 'Blocked' }
+        };
+
+        const stageOrder = [
+            'Requirement',
+            'Design',
+            'Frontend',
+            'Backend',
+            'QA Testing',
+            'Hosting & Deployment',
+            'Delivery',
+            'Maintenance'
+        ];
+
+        const NIGHT_MODE_KEY = 'projects-night-mode';
+
+        function normalizeStageStatus(rawStatus) {
+            const status = String(rawStatus || 'pending').toLowerCase();
+
+            if (status === 'approved' || status === 'done') {
+                return 'completed';
+            }
+
+            if (status === 'active') {
+                return 'in-progress';
+            }
+
+            if (status === 'waiting-client') {
+                return 'pending';
+            }
+
+            if (['completed', 'in-progress', 'pending', 'blocked'].includes(status)) {
+                return status;
+            }
+
+            return 'pending';
+        }
+
+        function getOrderedStages(project) {
+            const stages = Array.isArray(project.stages) ? project.stages.slice() : [];
+
+            return stages.sort((a, b) => {
+                const aIdx = stageOrder.indexOf(a.name);
+                const bIdx = stageOrder.indexOf(b.name);
+                const aOrder = aIdx === -1 ? stageOrder.length + 1 : aIdx;
+                const bOrder = bIdx === -1 ? stageOrder.length + 1 : bIdx;
+
+                if (aOrder !== bOrder) {
+                    return aOrder - bOrder;
+                }
+
+                return (Number(a.order) || 0) - (Number(b.order) || 0);
+            });
+        }
+
+        function getStageAssignee(stage) {
+            if (!stage) {
+                return 'Unassigned';
+            }
+
+            if (stage.assignedName && String(stage.assignedName).trim()) {
+                return String(stage.assignedName).trim();
+            }
+
+            const members = Array.isArray(stage.assignedMembers) ? stage.assignedMembers : [];
+            const memberNames = members
+                .map(m => String(m.name || '').trim())
+                .filter(Boolean);
+
+            if (memberNames.length > 0) {
+                return memberNames.join(', ');
+            }
+
+            if (stage.assigned && typeof stage.assigned === 'object' && stage.assigned.name) {
+                return String(stage.assigned.name).trim();
+            }
+
+            return 'Unassigned';
+        }
+
+        function formatStageDate(value) {
+            if (!value) {
+                return 'No date';
+            }
+
+            const formatted = formatDate(value);
+            return formatted || 'No date';
+        }
+
+        function getProjectStageInfo(project) {
+            const stages = getOrderedStages(project);
+            const stageCount = stages.length;
+
+            if (stageCount === 0) {
+                const fallbackCurrent = project.currentStage || 'No stage';
+                const fallbackProgress = Math.max(0, Math.min(100, Number(project.progress) || 0));
+
+                return {
+                    stages,
+                    stageCount,
+                    completedCount: 0,
+                    completedText: 'None',
+                    currentStageName: fallbackCurrent,
+                    currentStatusKey: 'pending',
+                    currentStatusLabel: 'Pending',
+                    nextStageName: 'No next stage',
+                    assignedText: 'Unassigned',
+                    deadlineText: 'No date',
+                    progress: fallbackProgress,
+                    isCompleted: fallbackProgress === 100,
+                    stageNames: [fallbackCurrent]
+                };
+            }
+
+            const completedStages = stages.filter(s => normalizeStageStatus(s.status) === 'completed');
+            const inProgressStage = stages.find(s => normalizeStageStatus(s.status) === 'in-progress');
+            const nextPendingStage = stages.find(s => normalizeStageStatus(s.status) === 'pending');
+            const firstOpenStage = stages.find(s => normalizeStageStatus(s.status) !== 'completed');
+
+            const isCompleted = completedStages.length === stageCount;
+            const currentStage = isCompleted
+                ? stages[stageCount - 1]
+                : (inProgressStage || firstOpenStage || stages[stageCount - 1]);
+
+            const currentStatusKey = isCompleted
+                ? 'completed'
+                : normalizeStageStatus(currentStage?.status);
+
+            const currentStatusLabel = stageStatusConfig[currentStatusKey]?.label
+                || currentStatusKey
+                    .split('-')
+                    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+                    .join(' ');
+
+            const completedText = completedStages.length > 0
+                ? completedStages.map(s => s.name).join(', ')
+                : 'None';
+
+            const nextStageName = isCompleted
+                ? 'All done'
+                : (nextPendingStage?.name || 'No next stage');
+
+            const progress = Math.round((completedStages.length / stageCount) * 100);
+
+            return {
+                stages,
+                stageCount,
+                completedCount: completedStages.length,
+                completedText,
+                currentStageName: currentStage?.name || 'No stage',
+                currentStatusKey,
+                currentStatusLabel,
+                nextStageName,
+                assignedText: getStageAssignee(currentStage),
+                deadlineText: formatStageDate(currentStage?.deadline),
+                progress,
+                isCompleted,
+                stageNames: stages.map(s => s.name)
+            };
+        }
+
+        function resolveHealthKey(project) {
+            if (typeof project.health === 'string' && healthConfig[project.health]) {
+                return project.health;
+            }
+
+            if (project.health && typeof project.health === 'object') {
+                if (project.health.deadlineRisk === 'overdue') {
+                    return 'critical';
+                }
+                if (project.health.deadlineRisk === 'at-risk') {
+                    return 'at-risk';
+                }
+                if (project.health.deadlineRisk === 'on-track') {
+                    return 'healthy';
+                }
+
+                const score = Number(project.health.overallScore);
+                if (!Number.isNaN(score)) {
+                    if (score >= 70) {
+                        return 'healthy';
+                    }
+                    if (score >= 40) {
+                        return 'at-risk';
+                    }
+                    return 'critical';
+                }
+            }
+
+            if (project.status === 'danger') {
+                return 'critical';
+            }
+            if (project.status === 'warning') {
+                return 'at-risk';
+            }
+
+            return 'healthy';
+        }
+
+        function applyNightMode(enabled) {
+            document.body.classList.toggle('night-mode', enabled);
+            const toggleBtn = document.getElementById('themeToggleBtn');
+            if (toggleBtn) {
+                toggleBtn.textContent = enabled ? 'Day Mode' : 'Night Mode';
+            }
+        }
+
+        function initNightMode() {
+            const saved = localStorage.getItem(NIGHT_MODE_KEY);
+            const shouldUseNight = saved === '1'
+                || (saved === null && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+            applyNightMode(shouldUseNight);
+        }
 
         // Load projects from API
         async function loadProjects() {
@@ -96,7 +996,6 @@
                 const result = await api.getProjects();
                 if (result.success) {
                     let allProjects = result.data || [];
-                    // Subadmin: only show projects where they are a team member
                     if (currentUser.role === 'subadmin') {
                         const myId = String(currentUser._id || currentUser.id);
                         allProjects = allProjects.filter(p => {
@@ -104,134 +1003,184 @@
                         });
                     }
                     projects = allProjects;
-                    renderProjects();
+                    applyFilters();
                     updateStats();
+                    document.getElementById('loadingState').classList.add('hidden');
                 } else {
-                    document.getElementById('projectsGrid').innerHTML = `
-                        <div class="col-span-full text-center py-12">
-                            <p class="text-red-600">Failed to load projects: ${result.error}</p>
-                        </div>
-                    `;
+                    showError(`Failed to load projects: ${result.error}`);
                 }
             } catch (error) {
                 console.error('Load projects error:', error);
-                document.getElementById('projectsGrid').innerHTML = `
-                    <div class="col-span-full text-center py-12">
-                        <p class="text-red-600">Connection failed. Is server running?</p>
-                    </div>
-                `;
+                showError('Connection failed. Is server running?');
             }
         }
 
-        // Update stats
-        function updateStats() {
-            document.getElementById('stat-total').textContent = projects.length;
-            document.getElementById('stat-healthy').textContent = projects.filter(p => p.health === 'healthy').length;
-            document.getElementById('stat-active').textContent = projects.filter(p => p.status === 'active').length;
-            document.getElementById('stat-atrisk').textContent = projects.filter(p => p.health === 'at-risk').length;
-            document.getElementById('stat-critical').textContent = projects.filter(p => p.health === 'critical').length;
+        function showError(message) {
+            const loadingState = document.getElementById('loadingState');
+            loadingState.classList.remove('hidden');
+            loadingState.innerHTML = `<p class="text-red-600 text-sm">${escapeHtml(message)}</p>`;
+            document.getElementById('gridView').classList.add('hidden');
+            document.getElementById('tableView').classList.add('hidden');
+            document.getElementById('emptyState').classList.add('hidden');
         }
 
-        // Render projects
-        function renderProjects() {
-            const container = document.getElementById('projectsGrid');
-            
-            if (projects.length === 0) {
-                container.innerHTML = `
-                    <div class="col-span-full text-center py-12">
-                        <div class="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                            <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>
-                            </svg>
-                        </div>
-                        <h3 class="text-lg font-semibold text-gray-800 mb-2">No projects yet</h3>
-                        <p class="text-gray-500 mb-4">Create your first project to get started</p>
-                        <a href="/add-project" class="ds-btn ds-btn-sm ds-btn-primary admin-only">
-                            <svg class="ds-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-                            </svg>
-                            Create Project
-                        </a>
-                    </div>
-                `;
+        // Update stats with count animation
+        function updateStats() {
+            const stageInfoList = projects.map(getProjectStageInfo);
+
+            animateCount('stat-total', projects.length);
+            animateCount('stat-healthy', projects.filter(p => resolveHealthKey(p) === 'healthy').length);
+            animateCount('stat-active', stageInfoList.filter(s => !s.isCompleted).length);
+            animateCount('stat-atrisk', projects.filter(p => resolveHealthKey(p) === 'at-risk').length);
+            animateCount('stat-critical', projects.filter(p => resolveHealthKey(p) === 'critical').length);
+        }
+
+        function animateCount(id, target) {
+            const el = document.getElementById(id);
+            const start = parseInt(el.textContent, 10) || 0;
+            const duration = 600;
+            const steps = 30;
+            const increment = (target - start) / steps;
+            let current = start;
+            let step = 0;
+
+            const timer = setInterval(() => {
+                step += 1;
+                current += increment;
+                if (step >= steps) {
+                    el.textContent = target;
+                    clearInterval(timer);
+                } else {
+                    el.textContent = Math.round(current);
+                }
+            }, duration / steps);
+        }
+
+        // Apply search and filters
+        function applyFilters() {
+            filteredProjects = projects.filter(p => {
+                const stageInfo = getProjectStageInfo(p);
+
+                if (searchQuery) {
+                    const q = searchQuery.toLowerCase();
+                    const name = (p.name || '').toLowerCase();
+                    const client = (p.clientDetails?.name || p.client || '').toLowerCase();
+                    const stageBlob = stageInfo.stageNames.join(' ').toLowerCase();
+
+                    if (!name.includes(q) && !client.includes(q) && !stageBlob.includes(q)) {
+                        return false;
+                    }
+                }
+
+                if (currentFilter === 'all') {
+                    return true;
+                }
+
+                if (currentFilter === 'active') {
+                    return !stageInfo.isCompleted;
+                }
+
+                if (currentFilter === 'completed') {
+                    return stageInfo.isCompleted;
+                }
+
+                if (['healthy', 'at-risk', 'critical'].includes(currentFilter)) {
+                    return resolveHealthKey(p) === currentFilter;
+                }
+
+                return true;
+            });
+
+            render();
+        }
+
+        function render() {
+            if (filteredProjects.length === 0) {
+                document.getElementById('gridView').classList.add('hidden');
+                document.getElementById('tableView').classList.add('hidden');
+                document.getElementById('emptyState').classList.remove('hidden');
                 return;
             }
-            
-            container.innerHTML = projects.map((project, index) => {
-                const health = healthConfig[project.health] || healthConfig['healthy'];
-                const priority = projectPriorityConfig[project.priority] || projectPriorityConfig['medium'];
-                const gradient = cardGradients[index % cardGradients.length];
-                const progress = project.progress || 0;
+
+            document.getElementById('emptyState').classList.add('hidden');
+
+            if (currentView === 'grid') {
+                renderGrid();
+                document.getElementById('gridView').classList.remove('hidden');
+                document.getElementById('tableView').classList.add('hidden');
+            } else {
+                renderTable();
+                document.getElementById('tableView').classList.remove('hidden');
+                document.getElementById('gridView').classList.add('hidden');
+            }
+        }
+
+        // Render GRID view
+        function renderGrid() {
+            const container = document.getElementById('gridView');
+
+            container.innerHTML = filteredProjects.map((project, index) => {
+                const health = healthConfig[resolveHealthKey(project)] || healthConfig['healthy'];
+                const priority = priorityConfig[project.priority] || priorityConfig['medium'];
+                const gradient = gradients[index % gradients.length];
+                const gradientSolid = gradientsSolid[index % gradientsSolid.length];
+                const stageInfo = getProjectStageInfo(project);
+                const progress = Math.max(0, Math.min(100, Number(stageInfo.progress) || 0));
                 const teamSize = project.team?.length || 0;
-                const currentStage = project.stages?.find(s => s.status === 'in-progress')?.name || 'Not Started';
-                
+                const clientName = project.clientDetails?.name || project.client || 'No Client';
+                const projectId = encodeURIComponent(String(project._id || ''));
+
                 return `
-                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-all cursor-pointer group" 
-                         onclick="window.location.href='/project-detail?id=${project._id}'">
+                    <div class="project-card fade-in" style="animation-delay: ${index * 0.05}s;" onclick="window.location.href='/project-detail?id=${projectId}'">
                         <!-- Gradient Header -->
-                        <div class="${gradient} p-5 group-hover:opacity-90 transition-opacity">
-                            <div class="flex items-start justify-between">
-                                <div>
-                                    <h3 class="text-base font-bold text-white">${project.name}</h3>
-                                    <p class="text-white/80 text-xs mt-1">${project.clientDetails?.name || project.client || 'No Client'}</p>
+                        <div class="card-header-gradient ${gradient}">
+                            <div class="flex items-start justify-between gap-3 relative z-10">
+                                <div class="min-w-0 flex-1">
+                                    <h3 class="text-lg font-bold text-white truncate">${escapeHtml(project.name)}</h3>
+                                    <p class="text-white/80 text-xs mt-1 truncate">${escapeHtml(clientName)}</p>
                                 </div>
-                                <span class="px-2 py-0.5 text-xs font-semibold rounded-md bg-white/20 text-white capitalize backdrop-blur-sm">
-                                    ${project.priority || 'medium'}
-                                </span>
+                                <span class="priority-badge">${priority.label}</span>
                             </div>
                         </div>
-                        
-                        <!-- Content -->
+
+                        <!-- Body -->
                         <div class="p-5">
-                            <!-- Status & Stage -->
-                            <div class="flex items-center justify-between mb-3">
-                                <div class="flex items-center gap-2">
-                                    <span class="w-2 h-2 rounded-full ${health.dot} animate-pulse"></span>
-                                    <span class="text-xs font-medium ${health.textColor}">${health.label}</span>
+                            <!-- Status Row -->
+                            <div class="flex items-center justify-between mb-4">
+                                <div class="status-pill" style="background: ${health.bg}; color: ${health.color};">
+                                    <span class="status-dot" style="background: ${health.dot};"></span>
+                                    ${health.label}
                                 </div>
-                                <span class="text-xs text-gray-500">Stage: <span class="font-medium text-gray-700">${currentStage}</span></span>
+                                <span class="text-xs text-slate-500">
+                                    <span class="font-semibold text-slate-700">${escapeHtml(stageInfo.currentStageName)}</span>
+                                </span>
                             </div>
-                            
-                            <!-- Progress Bar -->
+
+                            <!-- Progress -->
                             <div class="mb-4">
-                                <div class="flex justify-between text-xs mb-1">
-                                    <span class="text-gray-500">Progress</span>
-                                    <span class="font-semibold text-gray-700">${progress}%</span>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-medium text-slate-500">Progress</span>
+                                    <span class="text-sm font-bold text-slate-900">${progress}%</span>
                                 </div>
-                                <div class="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                                    <div class="h-full ${gradient} rounded-full transition-all" style="width: ${progress}%"></div>
+                                <div class="progress-track">
+                                    <div class="progress-fill ${gradientSolid}" style="width: ${progress}%;"></div>
                                 </div>
                             </div>
-                            
-                            <!-- Footer Info -->
-                            <div class="flex items-center justify-between pt-3 pb-3 border-t border-gray-100">
+
+                            <!-- Team Summary -->
+                            <div class="flex items-center justify-between">
                                 <div class="flex items-center gap-2">
                                     <div class="flex -space-x-2">
                                         ${Array(Math.min(teamSize, 3)).fill(0).map((_, i) => `
-                                            <div class="w-6 h-6 rounded-full bg-gradient-to-br from-slate-300 to-slate-400 border border-white flex items-center justify-center text-[10px] font-medium text-white">
+                                            <div class="avatar avatar-sm" style="background: linear-gradient(135deg, ${['#667eea', '#f5576c', '#4facfe', '#43e97b'][i % 4]}, ${['#764ba2', '#f093fb', '#00f2fe', '#38f9d7'][i % 4]});">
                                                 ${String.fromCharCode(65 + i)}
                                             </div>
                                         `).join('')}
-                                        ${teamSize > 3 ? `
-                                            <div class="w-6 h-6 rounded-full bg-gray-200 border border-white flex items-center justify-center text-[10px] font-medium text-gray-600">
-                                                +${teamSize - 3}
-                                            </div>
-                                        ` : ''}
+                                        ${teamSize > 3 ? `<div class="avatar avatar-sm" style="background: #e2e8f0; color: #475569;">+${teamSize - 3}</div>` : ''}
                                     </div>
-                                    <span class="text-xs text-gray-400">${teamSize} members</span>
+                                    <span class="text-xs text-slate-500 font-medium">${teamSize} ${teamSize === 1 ? 'member' : 'members'}</span>
                                 </div>
-                            </div>
-
-                            <!-- Action Buttons -->
-                            <div class="flex gap-2 pt-2" onclick="event.stopPropagation();">
-                                <a href="/client-portal?id=${project._id}" 
-                                   class="flex-1 ds-btn ds-btn-xs ds-btn-primary justify-center">
-                                    <svg class="ds-icon-xs" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg> Client Portal
-                                </a>
-                                <a href="/document-center?id=${project._id}" 
-                                   class="flex-1 ds-btn ds-btn-xs ds-btn-outline justify-center">
-                                    <svg class="ds-icon-xs" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg> Doc Center
-                                </a>
+                                <span class="text-xs font-semibold" style="color: ${health.color};">${health.label}</span>
                             </div>
                         </div>
                     </div>
@@ -239,32 +1188,180 @@
             }).join('');
         }
 
+        // Render TABLE view
+        function renderTable() {
+            const tbody = document.getElementById('tableBody');
+
+            tbody.innerHTML = filteredProjects.map((project, index) => {
+                const priority = priorityConfig[project.priority] || priorityConfig['medium'];
+                const gradient = gradients[index % gradients.length];
+                const gradientSolid = gradientsSolid[index % gradientsSolid.length];
+                const stageInfo = getProjectStageInfo(project);
+                const progress = Math.max(0, Math.min(100, Number(stageInfo.progress) || 0));
+                const teamSize = project.team?.length || 0;
+                const clientName = project.clientDetails?.name || project.client || 'No Client';
+                const projectId = encodeURIComponent(String(project._id || ''));
+
+                return `
+                    <tr onclick="window.location.href='/project-detail?id=${projectId}'">
+                        <td>
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl ${gradient} flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
+                                    ${escapeHtml(project.name).charAt(0).toUpperCase()}
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="font-semibold text-slate-900 truncate max-w-[200px]">${escapeHtml(project.name)}</div>
+                                    <div class="text-xs text-slate-500 md:hidden truncate max-w-[200px]">${escapeHtml(clientName)}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="hide-mobile">
+                            <span class="text-slate-600">${escapeHtml(clientName)}</span>
+                        </td>
+                        <td>
+                            <div class="min-w-[150px]">
+                                <div class="font-semibold text-slate-900 text-sm truncate">${escapeHtml(stageInfo.currentStageName)}</div>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="flex items-center gap-2 min-w-[120px]">
+                                <div class="progress-track flex-1" style="min-width: 60px;">
+                                    <div class="progress-fill ${gradientSolid}" style="width: ${progress}%;"></div>
+                                </div>
+                                <span class="text-xs font-semibold text-slate-700 w-8 text-right">${progress}%</span>
+                            </div>
+                        </td>
+                        <td class="hide-mobile">
+                            <span class="status-pill" style="background: ${priority.bg}; color: ${priority.color};">
+                                ${priority.label}
+                            </span>
+                        </td>
+                        <td class="hide-mobile">
+                            <div class="flex items-center gap-2">
+                                <div class="flex -space-x-2">
+                                    ${Array(Math.min(teamSize, 3)).fill(0).map((_, i) => `
+                                        <div class="avatar avatar-sm" style="background: linear-gradient(135deg, ${['#667eea', '#f5576c', '#4facfe', '#43e97b'][i % 4]}, ${['#764ba2', '#f093fb', '#00f2fe', '#38f9d7'][i % 4]});">
+                                            ${String.fromCharCode(65 + i)}
+                                        </div>
+                                    `).join('')}
+                                    ${teamSize > 3 ? `<div class="avatar avatar-sm" style="background: #e2e8f0; color: #475569;">+${teamSize - 3}</div>` : ''}
+                                </div>
+                                ${teamSize === 0 ? '<span class="text-xs text-slate-400">-</span>' : ''}
+                            </div>
+                        </td>
+                        <td class="text-right action-col" onclick="event.stopPropagation();">
+                            <div class="inline-flex items-center gap-2">
+                                <a href="/client-portal?id=${projectId}" class="action-btn action-btn-primary">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                                    </svg>
+                                    <span class="hidden md:inline">Portal</span>
+                                </a>
+                                <a href="/document-center?id=${projectId}" class="action-btn action-btn-secondary">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                    </svg>
+                                    <span class="hidden md:inline">Docs</span>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // Helpers
+        function escapeHtml(str) {
+            if (str === null || str === undefined) {
+                return '';
+            }
+
+            return String(str).replace(/[&<>"']/g, m => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            }[m]));
+        }
+
+        function formatDate(dateStr) {
+            try {
+                const d = new Date(dateStr);
+                return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+            } catch {
+                return '';
+            }
+        }
+
+        // Event listeners
+        document.getElementById('searchInput').addEventListener('input', e => {
+            searchQuery = e.target.value.trim();
+            applyFilters();
+        });
+
+        document.querySelectorAll('.filter-chip[data-filter]').forEach(chip => {
+            chip.addEventListener('click', () => {
+                document.querySelectorAll('.filter-chip[data-filter]').forEach(c => c.classList.remove('active'));
+                chip.classList.add('active');
+                currentFilter = chip.dataset.filter;
+                applyFilters();
+            });
+        });
+
+        document.getElementById('gridViewBtn').addEventListener('click', () => {
+            currentView = 'grid';
+            document.getElementById('gridViewBtn').classList.add('active');
+            document.getElementById('tableViewBtn').classList.remove('active');
+            render();
+        });
+
+        document.getElementById('tableViewBtn').addEventListener('click', () => {
+            currentView = 'table';
+            document.getElementById('tableViewBtn').classList.add('active');
+            document.getElementById('gridViewBtn').classList.remove('active');
+            render();
+        });
+
+        document.getElementById('themeToggleBtn').addEventListener('click', () => {
+            const willEnableNight = !document.body.classList.contains('night-mode');
+            localStorage.setItem(NIGHT_MODE_KEY, willEnableNight ? '1' : '0');
+            applyNightMode(willEnableNight);
+        });
+
         // Init
         async function init() {
             if (!api.isLoggedIn()) {
                 window.location.href = '/login';
                 return;
             }
-            
+
+            initNightMode();
+
             currentUser = api.getUser();
             if (!currentUser || !currentUser.name) {
                 window.location.href = '/login';
                 return;
             }
-            
-            // Developers should only see My Work
+
             if (currentUser.role === 'developer') {
                 window.location.href = '/my-work';
                 return;
             }
-            
-            document.getElementById('userName').textContent = currentUser.name;
-            document.getElementById('userInitials').textContent = currentUser.name.split(' ').map(n => n[0]).join('').substring(0, 2);
+
+            const userNameEl = document.getElementById('userName');
+            const userInitialsEl = document.getElementById('userInitials');
+            if (userNameEl) {
+                userNameEl.textContent = currentUser.name;
+            }
+            if (userInitialsEl) {
+                userInitialsEl.textContent = currentUser.name.split(' ').map(n => n[0]).join('').substring(0, 2);
+            }
             
             if (currentUser.role !== 'admin') {
                 document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'none');
             }
-            
+
             await loadProjects();
         }
 

@@ -6,12 +6,355 @@
     <title>Leads Management | Project Control System</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="/css/design-system.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        /* Professional animations */
-        @keyframes slideInDown {
+        * { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+        body { background: #fafafa; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #d4d4d8; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #a1a1aa; }
+
+        .page-header-bg {
+            background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.04);
+        }
+
+        .stat-card {
+            background: #ffffff;
+            border: 1px solid rgba(0, 0, 0, 0.05);
+            border-radius: 16px;
+            padding: 20px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--accent, transparent);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.08);
+            border-color: rgba(0, 0, 0, 0.08);
+        }
+
+        .stat-card:hover::before { opacity: 1; }
+
+        .stat-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 12px;
+        }
+
+        .lead-card {
+            background: #ffffff;
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            border-radius: 20px;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+            position: relative;
+        }
+
+        .lead-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.1);
+            border-color: rgba(0, 0, 0, 0.1);
+        }
+
+        .gradient-new { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .gradient-contacted { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+        .gradient-quoted { background: linear-gradient(135deg, #fa709a 0%, #fee140 100%); }
+        .gradient-converted { background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%); }
+        .gradient-rejected { background: linear-gradient(135deg, #4b5563 0%, #1f2937 100%); }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border-radius: 100px;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.01em;
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            position: relative;
+        }
+
+        .status-dot.pulse::after {
+            content: '';
+            position: absolute;
+            inset: -3px;
+            border-radius: 50%;
+            background: inherit;
+            opacity: 0.3;
+            animation: pulse-ring 2s infinite;
+        }
+
+        @keyframes pulse-ring {
+            0%,
+            100% {
+                transform: scale(1);
+                opacity: 0.3;
+            }
+            50% {
+                transform: scale(1.4);
+                opacity: 0;
+            }
+        }
+
+        .view-toggle {
+            display: inline-flex;
+            background: #f1f5f9;
+            padding: 4px;
+            border-radius: 12px;
+            gap: 2px;
+        }
+
+        .view-toggle button {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #64748b;
+            transition: all 0.2s;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .view-toggle button:hover { color: #334155; }
+
+        .view-toggle button.active {
+            background: white;
+            color: #0f172a;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 10px 14px 10px 40px;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            font-size: 14px;
+            transition: all 0.2s;
+            outline: none;
+        }
+
+        .search-input:focus {
+            border-color: #0f172a;
+            box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.05);
+        }
+
+        .filter-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 12px;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #475569;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .filter-chip:hover {
+            border-color: #cbd5e1;
+            background: #f8fafc;
+            color: #0f172a;
+        }
+
+        .filter-chip.active {
+            background: #0f172a;
+            border-color: #0f172a;
+            color: white;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+        }
+
+        .filter-chip.theme-toggle {
+            margin-left: auto;
+        }
+
+        .filter-select {
+            padding: 10px 36px 10px 14px;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 500;
+            color: #334155;
+            cursor: pointer;
+            transition: all 0.2s;
+            outline: none;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2364748b' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            background-size: 14px;
+        }
+
+        .filter-select:focus {
+            border-color: #0f172a;
+            box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.05);
+        }
+
+        .table-container {
+            background: white;
+            border: 1px solid rgba(0, 0, 0, 0.05);
+            border-radius: 16px;
+            overflow: hidden;
+        }
+
+        .leads-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .leads-table thead {
+            background: #fafafa;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .leads-table th {
+            padding: 14px 20px;
+            text-align: left;
+            font-size: 11px;
+            font-weight: 600;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            white-space: nowrap;
+        }
+
+        .leads-table td {
+            padding: 16px 20px;
+            font-size: 14px;
+            color: #334155;
+            border-bottom: 1px solid #f1f5f9;
+            vertical-align: middle;
+        }
+
+        .leads-table tbody tr {
+            transition: background 0.15s;
+            cursor: pointer;
+        }
+
+        .leads-table tbody tr:hover { background: #fafafa; }
+        .leads-table tbody tr:last-child td { border-bottom: none; }
+
+        .avatar-initial {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            color: white;
+            font-size: 14px;
+            flex-shrink: 0;
+        }
+
+        .btn-primary {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 18px;
+            background: #0f172a;
+            color: white;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.2s;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+        }
+
+        .btn-primary:hover {
+            background: #1e293b;
+            transform: translateY(-1px);
+            box-shadow: 0 10px 20px -8px rgba(15, 23, 42, 0.3);
+        }
+
+        .btn-ghost {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #475569;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+
+        .btn-ghost:hover {
+            border-color: #cbd5e1;
+            background: #f8fafc;
+            color: #0f172a;
+        }
+
+        .page-title {
+            font-size: 32px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: #0f172a;
+            line-height: 1.2;
+        }
+
+        .page-subtitle {
+            font-size: 15px;
+            color: #64748b;
+            margin-top: 4px;
+        }
+
+        .spinner {
+            border: 3px solid #f1f5f9;
+            border-top-color: #0f172a;
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        @keyframes fadeInUp {
             from {
                 opacity: 0;
-                transform: translateY(-10px);
+                transform: translateY(12px);
             }
             to {
                 opacity: 1;
@@ -19,256 +362,854 @@
             }
         }
 
-        @keyframes fadeIn {
-            from {
-                opacity: 0;
-            }
-            to {
-                opacity: 1;
-            }
+        .fade-in { animation: fadeInUp 0.5s cubic-bezier(0.4, 0, 0.2, 1) both; }
+
+        body.night-mode {
+            background: #0b1220;
+            color: #e2e8f0;
         }
 
-        .slide-in-down {
-            animation: slideInDown 0.3s ease-out;
+        body.night-mode .page-header-bg {
+            background: linear-gradient(135deg, #0f172a 0%, #111827 100%);
+            border-bottom-color: rgba(148, 163, 184, 0.15);
         }
 
-        .fade-in {
-            animation: fadeIn 0.3s ease-out;
+        body.night-mode .page-title,
+        body.night-mode .text-slate-900 {
+            color: #e2e8f0 !important;
         }
 
-        /* Smooth transitions */
-        .card-hover {
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        body.night-mode .page-subtitle,
+        body.night-mode .text-slate-500,
+        body.night-mode .text-slate-600,
+        body.night-mode .text-slate-700 {
+            color: #94a3b8 !important;
         }
 
-        .card-hover:hover {
-            @apply shadow-lg;
+        body.night-mode .stat-card,
+        body.night-mode .lead-card,
+        body.night-mode .table-container,
+        body.night-mode .empty-state,
+        body.night-mode .bg-white,
+        body.night-mode .search-input,
+        body.night-mode .filter-chip,
+        body.night-mode .filter-select,
+        body.night-mode .btn-ghost,
+        body.night-mode .view-toggle button.active {
+            background: #0f172a !important;
+            border-color: rgba(148, 163, 184, 0.2) !important;
+            color: #e2e8f0 !important;
         }
 
-        /* Better status indicator */
-        .status-dot {
-            @apply w-3 h-3 rounded-full inline-block mr-2;
+        body.night-mode .view-toggle,
+        body.night-mode .leads-table thead,
+        body.night-mode .empty-icon {
+            background: #111827 !important;
+            border-color: rgba(148, 163, 184, 0.2) !important;
         }
 
-        /* Responsive grid */
-        .lead-grid {
-            display: grid;
-            width: 100%;
+        body.night-mode .leads-table td {
+            border-bottom-color: rgba(148, 163, 184, 0.18);
         }
 
-        @media (max-width: 640px) {
-            .lead-grid {
-                grid-template-columns: 1fr;
-            }
+        body.night-mode .leads-table tbody tr:hover {
+            background: rgba(148, 163, 184, 0.08);
         }
 
-        @media (min-width: 641px) and (max-width: 1024px) {
-            .lead-grid {
-                grid-template-columns: repeat(2, 1fr);
-            }
+        body.night-mode .filter-chip.active {
+            background: #2563eb !important;
+            border-color: #2563eb !important;
+            color: #ffffff !important;
         }
 
-        @media (min-width: 1025px) {
-            .lead-grid {
-                grid-template-columns: repeat(3, 1fr);
-            }
-        }
-
-        /* Modal backdrop */
-        .modal-backdrop {
-            @apply fixed inset-0 bg-gray-900/50 backdrop-blur-sm transition-opacity;
-        }
-
-        /* Smooth button transitions */
-        .btn-transition {
-            transition: all 0.2s ease-in-out;
-        }
-
-        .btn-transition:active {
-            transform: scale(0.98);
-        }
-
-        /* Badge animations */
-        .badge-pulse {
-            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-        }
-
-        /* Professional Status Badges */
-        .status-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 6px 12px;
-            font-size: 12px;
-            font-weight: 700;
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            background: white;
+            border: 1px solid rgba(0, 0, 0, 0.05);
             border-radius: 20px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-            transition: all 0.2s ease;
         }
 
-        .status-badge:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        .empty-icon {
+            width: 72px;
+            height: 72px;
+            margin: 0 auto 20px;
+            background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
 
-        .badge-new {
-            background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
-            color: #1e40af;
-            border: 1px solid #93c5fd;
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            background: #0f172a;
+            color: white;
+            padding: 14px 20px;
+            border-radius: 12px;
+            box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.3);
+            font-size: 14px;
+            font-weight: 500;
+            z-index: 100;
+            display: none;
+            align-items: center;
+            gap: 10px;
+            animation: fadeInUp 0.3s;
         }
 
-        .badge-contacted {
-            background: linear-gradient(135deg, #f3e8ff 0%, #e9d5ff 100%);
-            color: #6b21a8;
-            border: 1px solid #d8b4fe;
+        .toast.success { background: #065f46; }
+        .toast.error { background: #991b1b; }
+
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.5);
+            backdrop-filter: blur(8px);
+            z-index: 50;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            animation: fadeIn 0.2s;
         }
 
-        .badge-quoted {
-            background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
-            color: #92400e;
-            border: 1px solid #fcd34d;
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
         }
 
-        .badge-converted {
-            background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%);
-            color: #166534;
-            border: 1px solid #86efac;
+        .modal-content {
+            background: white;
+            border-radius: 20px;
+            max-width: 560px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            animation: fadeInUp 0.3s;
         }
 
-        .badge-rejected {
-            background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
-            color: #991b1b;
-            border: 1px solid #fca5a5;
+        .form-input {
+            width: 100%;
+            padding: 10px 14px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 14px;
+            background: white;
+            color: #0f172a;
+            transition: all 0.2s;
+            outline: none;
+        }
+
+        .form-input:focus {
+            border-color: #0f172a;
+            box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.05);
+        }
+
+        .form-label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: #475569;
+            margin-bottom: 6px;
+        }
+
+        @media (max-width: 768px) {
+            .page-title { font-size: 26px; }
+            .leads-table { font-size: 13px; }
+            .hide-mobile { display: none; }
         }
     </style>
 </head>
-<body class="bg-gray-50 min-h-screen">
+<body class="min-h-screen">
 
     <%- include('partials/nav', { activePage: 'leads' }) %>
 
+    <!-- Page Header -->
+    <div class="page-header-bg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h1 class="page-title">Lead Management</h1>
+                    <p class="page-subtitle">Track and convert incoming leads into projects</p>
+                </div>
+                <button type="button" onclick="openCreateLeadModal()" class="btn-primary w-fit">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    Create Lead
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Main Content -->
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        
-        <!-- Page Header -->
-        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 slide-in-down">
-            <div>
-                <h1 class="ds-page-title text-3xl sm:text-4xl font-bold text-gray-900">Lead Management</h1>
-                <p class="ds-page-subtitle mt-2">Track and convert incoming leads into projects</p>
-            </div>
-            <button onclick="openCreateLeadModal()" class="ds-btn ds-btn-lg ds-btn-primary btn-transition flex items-center gap-2 whitespace-nowrap shadow-md hover:shadow-lg">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-                </svg>
-                <span class="font-semibold">Create Lead</span>
-            </button>
-        </div>
 
-        <!-- Stats Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8 fade-in">
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-md transition">
-                <div class="bg-gradient-to-br from-blue-50 to-blue-100 px-4 sm:px-6 py-4 border-b border-blue-200">
-                    <p class="text-xs font-semibold text-blue-700 uppercase tracking-wide">Total Leads</p>
-                    <p class="text-3xl font-bold text-blue-900 mt-2" id="totalLeads">0</p>
-                </div>
-                <div class="px-4 sm:px-6 py-3 text-right">
-                    <span class="text-lg">📌</span>
-                </div>
-            </div>
-
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-md transition">
-                <div class="bg-gradient-to-br from-yellow-50 to-yellow-100 px-4 sm:px-6 py-4 border-b border-yellow-200">
-                    <p class="text-xs font-semibold text-yellow-700 uppercase tracking-wide">New Leads</p>
-                    <p class="text-3xl font-bold text-yellow-900 mt-2" id="newLeads">0</p>
-                </div>
-                <div class="px-4 sm:px-6 py-3 text-right">
-                    <span class="text-lg">⭐</span>
-                </div>
-            </div>
-
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-md transition">
-                <div class="bg-gradient-to-br from-purple-50 to-purple-100 px-4 sm:px-6 py-4 border-b border-purple-200">
-                    <p class="text-xs font-semibold text-purple-700 uppercase tracking-wide">Contacted</p>
-                    <p class="text-3xl font-bold text-purple-900 mt-2" id="contactedLeads">0</p>
-                </div>
-                <div class="px-4 sm:px-6 py-3 text-right">
-                    <span class="text-lg">📞</span>
-                </div>
-            </div>
-
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-md transition">
-                <div class="bg-gradient-to-br from-emerald-50 to-emerald-100 px-4 sm:px-6 py-4 border-b border-emerald-200">
-                    <p class="text-xs font-semibold text-emerald-700 uppercase tracking-wide">Converted</p>
-                    <p class="text-3xl font-bold text-emerald-900 mt-2" id="convertedLeads">0</p>
-                </div>
-                <div class="px-4 sm:px-6 py-3 text-right">
-                    <span class="text-lg">✅</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Filters Section -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 mb-8 overflow-hidden">
-            <div class="px-4 sm:px-6 py-4 bg-gray-50 border-b border-gray-200">
-                <h3 class="text-sm font-semibold text-gray-900 flex items-center gap-2">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+        <!-- Stats Overview -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-8">
+            <div class="stat-card fade-in" style="--accent: #0f172a;">
+                <div class="stat-icon" style="background: #f1f5f9;">
+                    <svg class="w-5 h-5 text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
                     </svg>
-                    Search & Filter
-                </h3>
+                </div>
+                <p class="text-2xl md:text-3xl font-bold text-slate-900" id="totalLeads">0</p>
+                <p class="text-xs font-medium text-slate-500 mt-1">Total Leads</p>
             </div>
+            <div class="stat-card fade-in" style="--accent: #3b82f6; animation-delay: 0.05s;">
+                <div class="stat-icon" style="background: #eff6ff;">
+                    <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </div>
+                <p class="text-2xl md:text-3xl font-bold text-blue-600" id="newLeads">0</p>
+                <p class="text-xs font-medium text-slate-500 mt-1">New Leads</p>
+            </div>
+            <div class="stat-card fade-in" style="--accent: #a855f7; animation-delay: 0.1s;">
+                <div class="stat-icon" style="background: #faf5ff;">
+                    <svg class="w-5 h-5 text-purple-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/>
+                    </svg>
+                </div>
+                <p class="text-2xl md:text-3xl font-bold text-purple-600" id="contactedLeads">0</p>
+                <p class="text-xs font-medium text-slate-500 mt-1">Contacted</p>
+            </div>
+            <div class="stat-card fade-in" style="--accent: #10b981; animation-delay: 0.15s;">
+                <div class="stat-icon" style="background: #ecfdf5;">
+                    <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </div>
+                <p class="text-2xl md:text-3xl font-bold text-emerald-600" id="convertedLeads">0</p>
+                <p class="text-xs font-medium text-slate-500 mt-1">Converted</p>
+            </div>
+        </div>
 
-            <div class="p-4 sm:p-6 space-y-4 sm:space-y-0 sm:grid sm:grid-cols-2 md:grid-cols-4 gap-4">
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-2">🔍 Search</label>
-                    <input type="text" id="searchInput" placeholder="Company, name, email..." 
-                           onkeyup="filterLeads()" class="ds-input w-full text-sm">
+        <!-- Toolbar -->
+        <div class="bg-white border border-slate-100 rounded-2xl p-4 mb-6 shadow-sm">
+            <div class="flex flex-col lg:flex-row gap-4">
+                <div class="relative flex-1 min-w-0">
+                    <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    </svg>
+                    <input type="text" id="searchInput" placeholder="Search projects, clients..." class="search-input">
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-2">Status</label>
-                    <select id="statusFilter" onchange="filterLeads()" class="ds-input w-full text-sm bg-white">
-                        <option value="">All Statuses</option>
-                        <option value="new">● New</option>
-                        <option value="contacted">● Contacted</option>
-                        <option value="quoted">● Quoted</option>
-                        <option value="converted">● Converted</option>
-                        <option value="rejected">● Rejected</option>
-                    </select>
+
+                <div class="flex items-center gap-2 overflow-x-auto pb-1 -mb-1 lg:pb-0 lg:mb-0" style="scrollbar-width: none;">
+                    <button class="filter-chip active" data-filter="all">All</button>
+                    <button class="filter-chip" data-filter="active">Active</button>
+                    <button class="filter-chip" data-filter="healthy">On Track</button>
+                    <button class="filter-chip" data-filter="at-risk">At Risk</button>
+                    <button class="filter-chip" data-filter="critical">Critical</button>
+                    <button class="filter-chip" data-filter="completed">Completed</button>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-2">Conversion</label>
-                    <select id="convertedFilter" onchange="filterLeads()" class="ds-input w-full text-sm bg-white">
-                        <option value="">All</option>
-                        <option value="false">Not Converted</option>
-                        <option value="true">Converted</option>
-                    </select>
-                </div>
-                <div class="flex items-end">
-                    <button onclick="resetFilters()" class="ds-btn ds-btn-outline btn-transition w-full flex items-center justify-center gap-2 text-sm">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+
+                <div class="view-toggle self-start lg:self-auto">
+                    <button id="gridViewBtn" class="active" type="button">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
                         </svg>
-                        <span>Reset</span>
+                        <span class="hidden sm:inline">Grid</span>
+                    </button>
+                    <button id="tableViewBtn" type="button">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+                        </svg>
+                        <span class="hidden sm:inline">Table</span>
                     </button>
                 </div>
+
+                <button id="themeToggleBtn" type="button" class="filter-chip theme-toggle">Night Mode</button>
             </div>
         </div>
 
-        <!-- Leads Grid -->
-        <div id="leadsContainer" class="lead-grid gap-3">
-            <div class="col-span-full flex flex-col items-center justify-center py-16">
-                <svg class="w-16 h-16 text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        <!-- Loading State -->
+        <div id="loadingState" class="flex items-center justify-center py-20">
+            <div class="spinner"></div>
+            <span class="ml-3 text-slate-500 text-sm font-medium">Loading leads...</span>
+        </div>
+
+        <!-- Grid View -->
+        <div id="gridView" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 hidden"></div>
+
+        <!-- Table View -->
+        <div id="tableView" class="table-container hidden overflow-x-auto">
+            <table class="leads-table">
+                <thead>
+                    <tr>
+                        <th>Lead</th>
+                        <th class="hide-mobile">Company</th>
+                        <th class="hide-mobile">Contact</th>
+                        <th>Status</th>
+                        <th class="hide-mobile">Project Type</th>
+                        <th class="hide-mobile">Budget</th>
+                        <th class="hide-mobile">Created</th>
+                        <th class="text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="empty-state hidden">
+            <div class="empty-icon">
+                <svg class="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
                 </svg>
-                <p class="text-gray-500 font-medium text-lg">No leads found</p>
-                <p class="text-gray-400 text-sm mt-1">Create your first lead to get started</p>
             </div>
+            <h3 class="text-lg font-semibold text-slate-900 mb-2">No leads found</h3>
+            <p class="text-sm text-slate-500 mb-6 max-w-sm mx-auto">Try adjusting your filters or create your first lead to get started.</p>
+            <button type="button" onclick="openCreateLeadModal()" class="btn-primary inline-flex">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                </svg>
+                Create Lead
+            </button>
         </div>
     </main>
 
-    <!-- Toast Notification -->
-    <div id="toast" class="fixed bottom-4 right-4 bg-white rounded-lg shadow-lg px-6 py-4 hidden z-50 max-w-md fade-in flex items-center gap-3"></div>
+    <!-- Create Lead Modal -->
+    <div id="createLeadModal" class="modal-backdrop hidden">
+        <div class="modal-content">
+            <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-900">Create New Lead</h2>
+                    <p class="text-sm text-slate-500 mt-1">Add a new lead to your pipeline</p>
+                </div>
+                <button type="button" onclick="closeCreateLeadModal()" class="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center transition">
+                    <svg class="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <form id="createLeadForm" class="p-6 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="form-label">Full Name *</label>
+                        <input required name="fullName" class="form-input" placeholder="John Doe">
+                    </div>
+                    <div>
+                        <label class="form-label">Company *</label>
+                        <input required name="company" class="form-input" placeholder="Acme Inc.">
+                    </div>
+                    <div>
+                        <label class="form-label">Email *</label>
+                        <input required type="email" name="email" class="form-input" placeholder="john@acme.com">
+                    </div>
+                    <div>
+                        <label class="form-label">Phone</label>
+                        <input name="phone" class="form-input" placeholder="+91 98765 43210">
+                    </div>
+                    <div>
+                        <label class="form-label">Project Type</label>
+                        <select name="projectType" class="form-input">
+                            <option value="web">Website</option>
+                            <option value="mobile">Mobile App</option>
+                            <option value="desktop">Desktop App</option>
+                            <option value="ecommerce">E-commerce</option>
+                            <option value="crm">CRM</option>
+                            <option value="api">API</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Budget</label>
+                        <input type="number" name="budget" class="form-input" placeholder="50000" min="0">
+                    </div>
+                </div>
+                <div>
+                    <label class="form-label">Description</label>
+                    <textarea name="description" rows="3" class="form-input" placeholder="Project requirements..."></textarea>
+                </div>
+                <div class="flex gap-3 pt-2">
+                    <button type="button" onclick="closeCreateLeadModal()" class="btn-ghost flex-1 justify-center">Cancel</button>
+                    <button type="submit" class="btn-primary flex-1 justify-center" id="createLeadSubmitBtn">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                        </svg>
+                        Create Lead
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 
-    <script src="/js/leads.js"></script>
+    <!-- Toast -->
+    <div id="toast" class="toast"></div>
 
+    <script>
+        const API_BASE = '/api/leads';
+        const token = localStorage.getItem('token');
+
+        let allLeads = [];
+        let filteredLeads = [];
+        let currentView = 'grid';
+        let currentFilter = 'all';
+
+        const NIGHT_MODE_KEY = 'leadsNightModeEnabled';
+
+        const statusConfig = {
+            new: { bg: '#eff6ff', color: '#2563eb', dot: '#3b82f6', label: 'New', gradient: 'gradient-new' },
+            contacted: { bg: '#faf5ff', color: '#7e22ce', dot: '#a855f7', label: 'Contacted', gradient: 'gradient-contacted' },
+            quoted: { bg: '#fffbeb', color: '#b45309', dot: '#f59e0b', label: 'Quoted', gradient: 'gradient-quoted' },
+            converted: { bg: '#ecfdf5', color: '#047857', dot: '#10b981', label: 'Converted', gradient: 'gradient-converted' },
+            rejected: { bg: '#fef2f2', color: '#b91c1c', dot: '#ef4444', label: 'Rejected', gradient: 'gradient-rejected' }
+        };
+
+        function getLeadName(lead) {
+            if (lead.fullName && String(lead.fullName).trim()) {
+                return String(lead.fullName).trim();
+            }
+
+            const name = `${lead.firstName || ''} ${lead.lastName || ''}`.trim();
+            return name || 'Unnamed';
+        }
+
+        function isLeadConverted(lead) {
+            return Boolean(lead.convertedToProjectId) || lead.status === 'converted';
+        }
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) {
+                return '';
+            }
+
+            return String(str).replace(/[&<>"']/g, m => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            }[m]));
+        }
+
+        function formatProjectType(projectType) {
+            const labels = {
+                web: 'Website',
+                mobile: 'Mobile App',
+                desktop: 'Desktop App',
+                ecommerce: 'E-commerce',
+                crm: 'CRM',
+                api: 'API',
+                other: 'Other'
+            };
+
+            return labels[projectType] || 'Other';
+        }
+
+        function formatCurrency(amount) {
+            if (amount === null || amount === undefined || amount === '') {
+                return '--';
+            }
+
+            const value = Number(amount);
+            if (Number.isNaN(value)) {
+                return '--';
+            }
+
+            return `Rs ${value.toLocaleString('en-IN')}`;
+        }
+
+        function formatDate(dateString) {
+            if (!dateString) {
+                return '--';
+            }
+
+            try {
+                const d = new Date(dateString);
+                return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+            } catch {
+                return '--';
+            }
+        }
+
+        function animateCount(id, target) {
+            const el = document.getElementById(id);
+            if (!el) {
+                return;
+            }
+
+            const start = parseInt(el.textContent, 10) || 0;
+            const duration = 600;
+            const steps = 30;
+            const increment = (target - start) / steps;
+            let current = start;
+            let step = 0;
+
+            const timer = setInterval(() => {
+                step += 1;
+                current += increment;
+                if (step >= steps) {
+                    el.textContent = target;
+                    clearInterval(timer);
+                } else {
+                    el.textContent = Math.round(current);
+                }
+            }, duration / steps);
+        }
+
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.className = `toast ${type}`;
+            toast.style.display = 'flex';
+
+            setTimeout(() => {
+                toast.style.display = 'none';
+            }, 3000);
+        }
+
+        function showError(message) {
+            const loadingState = document.getElementById('loadingState');
+            loadingState.classList.remove('hidden');
+            loadingState.innerHTML = `<p class="text-red-600 text-sm">${escapeHtml(message)}</p>`;
+            document.getElementById('gridView').classList.add('hidden');
+            document.getElementById('tableView').classList.add('hidden');
+            document.getElementById('emptyState').classList.add('hidden');
+        }
+
+        function applyNightMode(isEnabled) {
+            document.body.classList.toggle('night-mode', isEnabled);
+            const btn = document.getElementById('themeToggleBtn');
+            if (btn) {
+                btn.textContent = isEnabled ? 'Day Mode' : 'Night Mode';
+                btn.classList.toggle('active', isEnabled);
+            }
+        }
+
+        function initNightMode() {
+            const enabled = localStorage.getItem(NIGHT_MODE_KEY) === '1';
+            applyNightMode(enabled);
+        }
+
+        function updateStats() {
+            animateCount('totalLeads', allLeads.length);
+            animateCount('newLeads', allLeads.filter(l => l.status === 'new').length);
+            animateCount('contactedLeads', allLeads.filter(l => l.status === 'contacted').length);
+            animateCount('convertedLeads', allLeads.filter(l => isLeadConverted(l)).length);
+        }
+
+        function switchView(view) {
+            currentView = view;
+            document.getElementById('gridViewBtn').classList.toggle('active', view === 'grid');
+            document.getElementById('tableViewBtn').classList.toggle('active', view === 'table');
+            render();
+        }
+
+        function matchesLeadFilter(lead) {
+            switch (currentFilter) {
+                case 'active':
+                    return ['new', 'contacted', 'quoted'].includes(lead.status);
+                case 'healthy':
+                    return ['contacted', 'quoted'].includes(lead.status);
+                case 'at-risk':
+                    return lead.status === 'quoted';
+                case 'critical':
+                    return lead.status === 'rejected';
+                case 'completed':
+                    return isLeadConverted(lead);
+                case 'all':
+                default:
+                    return true;
+            }
+        }
+
+        function applyFilters() {
+            const search = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+
+            filteredLeads = allLeads.filter(lead => {
+                const fullName = getLeadName(lead).toLowerCase();
+                const company = (lead.company || '').toLowerCase();
+                const email = (lead.email || '').toLowerCase();
+                const phone = (lead.phone || '').toLowerCase();
+                const projectType = (lead.projectType || '').toLowerCase();
+
+                if (search) {
+                    const haystack = `${fullName} ${company} ${email} ${phone} ${projectType}`;
+                    if (!haystack.includes(search)) {
+                        return false;
+                    }
+                }
+
+                if (!matchesLeadFilter(lead)) {
+                    return false;
+                }
+
+                return true;
+            });
+
+            render();
+        }
+
+        function render() {
+            document.getElementById('loadingState').classList.add('hidden');
+
+            if (filteredLeads.length === 0) {
+                document.getElementById('gridView').classList.add('hidden');
+                document.getElementById('tableView').classList.add('hidden');
+                document.getElementById('emptyState').classList.remove('hidden');
+                return;
+            }
+
+            document.getElementById('emptyState').classList.add('hidden');
+            if (currentView === 'grid') {
+                renderGrid();
+                document.getElementById('gridView').classList.remove('hidden');
+                document.getElementById('tableView').classList.add('hidden');
+            } else {
+                renderTable();
+                document.getElementById('tableView').classList.remove('hidden');
+                document.getElementById('gridView').classList.add('hidden');
+            }
+        }
+
+        function renderGrid() {
+            const container = document.getElementById('gridView');
+
+            container.innerHTML = filteredLeads.map((lead, idx) => {
+                const status = statusConfig[lead.status] || statusConfig.new;
+                const initial = getLeadName(lead).charAt(0).toUpperCase();
+                const leadId = encodeURIComponent(String(lead._id || ''));
+
+                return `
+                    <div class="lead-card fade-in" style="animation-delay: ${idx * 0.04}s;" onclick="openLeadDetail('${leadId}')">
+                        <div class="${status.gradient}" style="height: 6px;"></div>
+                        <div class="p-5">
+                            <div class="flex items-start gap-3 mb-4">
+                                <div class="avatar-initial ${status.gradient}">${escapeHtml(initial)}</div>
+                                <div class="min-w-0 flex-1">
+                                    <h3 class="text-base font-bold text-slate-900 truncate">${escapeHtml(getLeadName(lead))}</h3>
+                                    <p class="text-xs text-slate-500 truncate mt-0.5">${escapeHtml(lead.company || '--')}</p>
+                                </div>
+                                <div class="status-pill" style="background: ${status.bg}; color: ${status.color};">
+                                    <span class="status-dot pulse" style="background: ${status.dot};"></span>
+                                    ${status.label}
+                                </div>
+                            </div>
+
+                            <div class="space-y-2 mb-4">
+                                <div class="flex items-center gap-2 text-sm text-slate-600">
+                                    <svg class="w-4 h-4 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                                    <span class="truncate">${escapeHtml(lead.email || '--')}</span>
+                                </div>
+                                <div class="flex items-center gap-2 text-sm text-slate-600">
+                                    <svg class="w-4 h-4 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
+                                    <span class="truncate">${escapeHtml(lead.phone || '--')}</span>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+                                <div>
+                                    <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Budget</p>
+                                    <p class="text-sm font-bold text-slate-900 mt-0.5">${formatCurrency(lead.budget)}</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Type</p>
+                                    <p class="text-sm font-medium text-slate-700 mt-0.5 truncate max-w-[120px]">${escapeHtml(formatProjectType(lead.projectType))}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('tableBody');
+
+            tbody.innerHTML = filteredLeads.map(lead => {
+                const status = statusConfig[lead.status] || statusConfig.new;
+                const initial = getLeadName(lead).charAt(0).toUpperCase();
+                const leadId = encodeURIComponent(String(lead._id || ''));
+
+                return `
+                    <tr onclick="openLeadDetail('${leadId}')">
+                        <td>
+                            <div class="flex items-center gap-3">
+                                <div class="avatar-initial ${status.gradient}" style="width: 36px; height: 36px; font-size: 13px;">${escapeHtml(initial)}</div>
+                                <div class="min-w-0">
+                                    <div class="font-semibold text-slate-900 truncate max-w-[180px]">${escapeHtml(getLeadName(lead))}</div>
+                                    <div class="text-xs text-slate-500 md:hidden truncate max-w-[180px]">${escapeHtml(lead.company || '--')}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="hide-mobile"><span class="text-slate-700 font-medium">${escapeHtml(lead.company || '--')}</span></td>
+                        <td class="hide-mobile">
+                            <div class="text-xs text-slate-600">${escapeHtml(lead.email || '--')}</div>
+                            <div class="text-xs text-slate-400 mt-0.5">${escapeHtml(lead.phone || '--')}</div>
+                        </td>
+                        <td>
+                            <div class="status-pill" style="background: ${status.bg}; color: ${status.color};">
+                                <span class="status-dot" style="background: ${status.dot};"></span>
+                                ${status.label}
+                            </div>
+                        </td>
+                        <td class="hide-mobile"><span class="text-slate-600">${escapeHtml(formatProjectType(lead.projectType))}</span></td>
+                        <td class="hide-mobile"><span class="font-semibold text-slate-900">${formatCurrency(lead.budget)}</span></td>
+                        <td class="hide-mobile"><span class="text-slate-500 text-xs">${formatDate(lead.createdAt)}</span></td>
+                        <td class="text-right" onclick="event.stopPropagation();">
+                            <button type="button" onclick="openLeadDetail('${leadId}')" class="btn-ghost">
+                                View
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function openLeadDetail(id) {
+            window.location.href = `/lead-detail?id=${id}`;
+        }
+
+        function openCreateLeadModal() {
+            document.getElementById('createLeadModal').classList.remove('hidden');
+        }
+
+        function closeCreateLeadModal() {
+            document.getElementById('createLeadModal').classList.add('hidden');
+            document.getElementById('createLeadForm').reset();
+        }
+
+        async function submitCreateLead(e) {
+            e.preventDefault();
+
+            const form = e.target;
+            const submitBtn = document.getElementById('createLeadSubmitBtn');
+            submitBtn.disabled = true;
+
+            const data = Object.fromEntries(new FormData(form));
+            const fullName = String(data.fullName || '').trim();
+
+            if (!fullName) {
+                showToast('Full name is required', 'error');
+                submitBtn.disabled = false;
+                return;
+            }
+
+            const parts = fullName.split(/\s+/);
+            const firstName = parts.shift() || '';
+            const lastName = parts.join(' ');
+
+            const payload = new FormData();
+            payload.append('firstName', firstName);
+            if (lastName) {
+                payload.append('lastName', lastName);
+            }
+            payload.append('company', String(data.company || '').trim());
+            payload.append('email', String(data.email || '').trim());
+
+            if (data.phone) {
+                payload.append('phone', String(data.phone).trim());
+            }
+            if (data.projectType) {
+                payload.append('projectType', String(data.projectType));
+            }
+
+            const budget = Number(data.budget);
+            if (!Number.isNaN(budget) && budget >= 0) {
+                payload.append('budget', String(budget));
+            }
+
+            if (data.description) {
+                payload.append('description', String(data.description).trim());
+            }
+
+            try {
+                const res = await fetch(API_BASE, {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    },
+                    body: payload
+                });
+
+                const result = await res.json();
+                if (res.ok && result.success) {
+                    showToast('Lead created successfully!', 'success');
+                    closeCreateLeadModal();
+                    await loadLeads();
+                } else {
+                    showToast(result.error || 'Failed to create lead', 'error');
+                }
+            } catch (err) {
+                console.error(err);
+                showToast('Error creating lead', 'error');
+            } finally {
+                submitBtn.disabled = false;
+            }
+        }
+
+        async function loadLeads() {
+            try {
+                const res = await fetch(API_BASE, {
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    }
+                });
+
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+
+                const result = await res.json();
+                if (!res.ok || !result.success) {
+                    showError(result.error || 'Failed to load leads');
+                    return;
+                }
+
+                allLeads = Array.isArray(result.data) ? result.data : [];
+                updateStats();
+                applyFilters();
+            } catch (error) {
+                console.error('Load leads error:', error);
+                showError('Connection failed. Is server running?');
+            }
+        }
+
+        function bindEvents() {
+            document.getElementById('searchInput').addEventListener('input', applyFilters);
+            document.getElementById('gridViewBtn').addEventListener('click', () => switchView('grid'));
+            document.getElementById('tableViewBtn').addEventListener('click', () => switchView('table'));
+            document.getElementById('themeToggleBtn').addEventListener('click', () => {
+                const willEnableNight = !document.body.classList.contains('night-mode');
+                localStorage.setItem(NIGHT_MODE_KEY, willEnableNight ? '1' : '0');
+                applyNightMode(willEnableNight);
+            });
+            document.querySelectorAll('.filter-chip[data-filter]').forEach(chip => {
+                chip.addEventListener('click', () => {
+                    document.querySelectorAll('.filter-chip[data-filter]').forEach(c => c.classList.remove('active'));
+                    chip.classList.add('active');
+                    currentFilter = chip.dataset.filter;
+                    applyFilters();
+                });
+            });
+            document.getElementById('createLeadForm').addEventListener('submit', submitCreateLead);
+
+            document.getElementById('createLeadModal').addEventListener('click', e => {
+                if (e.target.id === 'createLeadModal') {
+                    closeCreateLeadModal();
+                }
+            });
+        }
+
+        function init() {
+            if (!token) {
+                window.location.href = '/login';
+                return;
+            }
+
+            initNightMode();
+            bindEvents();
+            loadLeads();
+        }
+
+        init();
+    </script>
 </body>
 </html>

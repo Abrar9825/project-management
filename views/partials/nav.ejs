@@ -3,15 +3,15 @@
     <div class="ds-nav-inner">
         <a href="/my-work" class="ds-nav-brand">
             <div class="ds-nav-logo">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                <span class="ds-nav-logo-char">K</span>
             </div>
-            <span class="ds-nav-title">ProjectControl</span>
+            <span class="ds-nav-title">KINNOVANCE</span>
         </a>
         <div class="ds-nav-links" id="navLinks">
             <a href="/my-work" class="ds-nav-link <%= typeof activePage !== 'undefined' && activePage === 'my-work' ? 'active' : '' %>">My Work</a>
             <a href="/projects" class="ds-nav-link admin-subadmin-only <%= typeof activePage !== 'undefined' && activePage === 'projects' ? 'active' : '' %>">Projects</a>
             <a href="/leads" class="ds-nav-link admin-subadmin-only <%= typeof activePage !== 'undefined' && activePage === 'leads' ? 'active' : '' %>">Leads</a>
-            <a href="/users" class="ds-nav-link admin-only <%= typeof activePage !== 'undefined' && activePage === 'users' ? 'active' : '' %>">Users</a>
+            <a href="/users" class="ds-nav-link admin-subadmin-only <%= typeof activePage !== 'undefined' && activePage === 'users' ? 'active' : '' %>">Users</a>
             <a href="/documents" class="ds-nav-link admin-only <%= typeof activePage !== 'undefined' && activePage === 'documents' ? 'active' : '' %>">Documents</a>
         </div>
         <div class="ds-nav-right">
@@ -31,8 +31,64 @@
         <a href="/my-work" class="ds-nav-link <%= typeof activePage !== 'undefined' && activePage === 'my-work' ? 'active' : '' %>">My Work</a>
         <a href="/projects" class="ds-nav-link admin-subadmin-only <%= typeof activePage !== 'undefined' && activePage === 'projects' ? 'active' : '' %>">Projects</a>
         <a href="/leads" class="ds-nav-link admin-subadmin-only <%= typeof activePage !== 'undefined' && activePage === 'leads' ? 'active' : '' %>">Leads</a>
-        <a href="/users" class="ds-nav-link admin-only <%= typeof activePage !== 'undefined' && activePage === 'users' ? 'active' : '' %>">Users</a>
+        <a href="/users" class="ds-nav-link admin-subadmin-only <%= typeof activePage !== 'undefined' && activePage === 'users' ? 'active' : '' %>">Users</a>
         <a href="/documents" class="ds-nav-link admin-only <%= typeof activePage !== 'undefined' && activePage === 'documents' ? 'active' : '' %>">Documents</a>
     </div>
 </nav>
-<script>function toggleMobileMenu(){var m=document.getElementById('mobileMenu');m.classList.toggle('open')}</script>
+<script>
+function toggleMobileMenu(){
+    var m=document.getElementById('mobileMenu');
+    if(m)m.classList.toggle('open');
+}
+
+function applyNavUserContext(){
+    var rawUser = localStorage.getItem('user');
+    if(!rawUser) return;
+
+    try {
+        var user = JSON.parse(rawUser) || {};
+        var name = (user.name || user.fullName || '').trim() || 'User';
+        var role = String(user.role || '').toLowerCase();
+
+        var userNameEl = document.getElementById('userName');
+        if (userNameEl) userNameEl.textContent = name;
+
+        var initials = name.split(/\s+/).filter(Boolean).map(function(n){ return n.charAt(0); }).join('').substring(0,2).toUpperCase() || 'U';
+        var initialsEl = document.getElementById('userInitials');
+        if (initialsEl) initialsEl.textContent = initials;
+
+        if (role !== 'admin') {
+            document.querySelectorAll('.admin-only').forEach(function(el){ el.style.display = 'none'; });
+        }
+
+        var canSeeAdminSubadmin = role === 'admin' || role === 'subadmin' || role === 'sub-admin';
+        if (!canSeeAdminSubadmin) {
+            document.querySelectorAll('.admin-subadmin-only').forEach(function(el){ el.style.display = 'none'; });
+        }
+    } catch (e) {
+        // Keep nav defaults if user payload is invalid.
+    }
+}
+
+function ensureGlobalFooter(){
+    if(document.querySelector('.ds-global-footer')) return;
+    var footer=document.createElement('footer');
+    footer.className='ds-global-footer';
+    var year=new Date().getFullYear();
+    footer.innerHTML=''
+        + '<div class="ds-global-footer-inner">'
+        + '  <p class="ds-global-footer-note">&copy; ' + year + ' KINNOVANCE. Built for focused project operations.</p>'
+        + '</div>';
+    document.body.appendChild(footer);
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function(){
+        applyNavUserContext();
+        ensureGlobalFooter();
+    });
+} else {
+    applyNavUserContext();
+    ensureGlobalFooter();
+}
+</script>

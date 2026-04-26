@@ -88,6 +88,7 @@ app.get('/projects', (req, res) => res.render('projects'));
 app.get('/add-project', (req, res) => res.render('add-project'));
 app.get('/project-detail', (req, res) => res.render('project-detail'));
 app.get('/users', (req, res) => res.render('users'));
+app.get('/user-detail', (req, res) => res.render('user-detail'));
 app.get('/profile', (req, res) => res.render('profile'));
 app.get('/client-panel', (req, res) => res.render('client-panel'));
 app.get('/documents', (req, res) => res.render('documents'));

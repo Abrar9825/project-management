@@ -6,8 +6,52 @@
     <title>Documents | ProjectControl</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="/css/design-system.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+
+        body {
+            background: #fafafa;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        .page-header-bg {
+            background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.04);
+        }
+
+        .doc-filter-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 12px;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #475569;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .doc-filter-btn:hover {
+            border-color: #cbd5e1;
+            background: #f8fafc;
+            color: #0f172a;
+        }
+
+        .doc-filter-btn.active {
+            background: #0f172a;
+            border-color: #0f172a;
+            color: white;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+        }
+    </style>
 </head>
-<body class="bg-gray-50 min-h-screen">
+<body class="min-h-screen">
 
     <%- include('partials/nav', { activePage: 'documents' }) %>
 
@@ -15,44 +59,46 @@
         
         <!-- Header -->
         <div class="mb-6">
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
-                <div>
-                    <h1 class="ds-page-title">Documents</h1>
-                    <p class="ds-page-subtitle">Manage project documents, quotations, and agreements</p>
+            <div class="page-header-bg -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-6 mb-4 rounded-b-2xl">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
+                    <div>
+                        <h1 class="ds-page-title">Documents</h1>
+                        <p class="ds-page-subtitle">Manage project documents, quotations, and agreements</p>
+                    </div>
+                    <a id="docCenterLink" href="/document-center" class="ds-btn ds-btn-md ds-btn-secondary admin-subadmin-only hidden">
+                        <svg class="ds-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        Document Center
+                    </a>
                 </div>
-                <a id="docCenterLink" href="/document-center" class="ds-btn ds-btn-md ds-btn-secondary admin-subadmin-only hidden">
-                    <svg class="ds-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                    Document Center
-                </a>
-            </div>
-            <div class="flex flex-wrap gap-2 admin-only">
-                <button onclick="openCreateModal('requirement')" class="ds-btn ds-btn-sm ds-btn-primary">
-                    <svg class="ds-icon-xs" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                    Requirement
-                </button>
-                <button onclick="openCreateModal('quotation')" class="ds-btn ds-btn-sm ds-btn-primary">
-                    <svg class="ds-icon-xs" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    Quotation
-                </button>
-                <button onclick="openCreateModal('agreement')" class="ds-btn ds-btn-sm ds-btn-primary">
-                    <svg class="ds-icon-xs" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                    Agreement
-                </button>
-                <button onclick="openCreateModal('design-brief')" class="ds-btn ds-btn-sm ds-btn-primary">
-                    <svg class="ds-icon-xs" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.5a2 2 0 00-1 .267M7 21H5a2 2 0 01-2-2v-4a2 2 0 012-2h2.5M9 3h1M7 9h6m-9 6h9m-6 0h6m-3-3h3m-3 3v3"/></svg>
-                    Design Brief
-                </button>
+                <div class="flex flex-wrap gap-2 admin-only">
+                    <button onclick="openCreateModal('requirement')" class="ds-btn ds-btn-sm ds-btn-primary">
+                        <svg class="ds-icon-xs" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        Requirement
+                    </button>
+                    <button onclick="openCreateModal('quotation')" class="ds-btn ds-btn-sm ds-btn-primary">
+                        <svg class="ds-icon-xs" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        Quotation
+                    </button>
+                    <button onclick="openCreateModal('agreement')" class="ds-btn ds-btn-sm ds-btn-primary">
+                        <svg class="ds-icon-xs" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        Agreement
+                    </button>
+                    <button onclick="openCreateModal('design-brief')" class="ds-btn ds-btn-sm ds-btn-primary">
+                        <svg class="ds-icon-xs" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.5a2 2 0 00-1 .267M7 21H5a2 2 0 01-2-2v-4a2 2 0 012-2h2.5M9 3h1M7 9h6m-9 6h9m-6 0h6m-3-3h3m-3 3v3"/></svg>
+                        Design Brief
+                    </button>
+                </div>
             </div>
         </div>
 
         <!-- Tabs -->
-        <div class="bg-white border-b border-gray-200 mb-6 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8">
-            <div class="flex space-x-6">
-                <button onclick="filterByType('all')" data-type="all" class="filter-btn active px-1 py-3 text-sm font-medium text-teal-600 border-b-2 border-teal-600">All Documents</button>
-                <button onclick="filterByType('requirement')" data-type="requirement" class="filter-btn px-1 py-3 text-sm font-medium text-gray-600 hover:text-gray-900 border-b-2 border-transparent">Requirements</button>
-                <button onclick="filterByType('quotation')" data-type="quotation" class="filter-btn px-1 py-3 text-sm font-medium text-gray-600 hover:text-gray-900 border-b-2 border-transparent">Quotations</button>
-                <button onclick="filterByType('agreement')" data-type="agreement" class="filter-btn px-1 py-3 text-sm font-medium text-gray-600 hover:text-gray-900 border-b-2 border-transparent">Agreements</button>
-                <button onclick="filterByType('handover')" data-type="handover" class="filter-btn px-1 py-3 text-sm font-medium text-gray-600 hover:text-gray-900 border-b-2 border-transparent">Handovers</button>
+        <div class="mb-6">
+            <div class="flex gap-2 overflow-x-auto hide-scrollbar pb-1">
+                <button onclick="filterByType('all')" data-type="all" class="filter-btn doc-filter-btn active">All Documents</button>
+                <button onclick="filterByType('requirement')" data-type="requirement" class="filter-btn doc-filter-btn">Requirements</button>
+                <button onclick="filterByType('quotation')" data-type="quotation" class="filter-btn doc-filter-btn">Quotations</button>
+                <button onclick="filterByType('agreement')" data-type="agreement" class="filter-btn doc-filter-btn">Agreements</button>
+                <button onclick="filterByType('handover')" data-type="handover" class="filter-btn doc-filter-btn">Handovers</button>
             </div>
         </div>
 
@@ -66,14 +112,14 @@
     </main>
 
     <!-- Create Modal -->
-    <div id="createModal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center p-4">
+        <div id="createModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
             <h2 class="text-2xl font-bold text-gray-900 mb-4" id="modalTitle">Create Document</h2>
             
             <!-- AI Toggle -->
             <div class="mb-6 flex gap-3">
-                <button onclick="toggleAIMode(false)" id="manualModeBtn" class="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition-all active"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg> Manual</button>
-                <button onclick="toggleAIMode(true)" id="aiModeBtn" class="flex-1 px-4 py-2 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition-all">✨ AI Generate</button>
+                <button onclick="toggleAIMode(false)" id="manualModeBtn" class="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 bg-slate-100 text-slate-700 font-medium rounded-lg hover:bg-slate-200 transition-all active"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg> Manual</button>
+                <button onclick="toggleAIMode(true)" id="aiModeBtn" class="flex-1 px-4 py-2 bg-slate-100 text-slate-700 font-medium rounded-lg hover:bg-slate-200 transition-all">✨ AI Generate</button>
             </div>
 
             <div class="space-y-4">
@@ -82,7 +128,7 @@
                 
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Project</label>
-                    <select id="docProject" class="w-full px-4 py-2 border rounded-lg outline-none" onchange="loadDocuments()">
+                    <select id="docProject" class="ds-input" onchange="loadDocuments()">
                         <option value="">Select Project</option>
                     </select>
                 </div>
@@ -90,18 +136,18 @@
                 <!-- AI Mode: Description -->
                 <div id="aiSectionDescription" class="hidden">
                     <label class="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-1.5"><svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg> Describe what you need</label>
-                    <textarea id="docDescription" rows="6" placeholder="E.g., A quotation for e-commerce development including frontend, backend, and deployment. Client budget is $50,000..." class="w-full px-4 py-2 border rounded-lg outline-none resize-none"></textarea>
+                    <textarea id="docDescription" rows="6" placeholder="E.g., A quotation for e-commerce development including frontend, backend, and deployment. Client budget is $50,000..." class="ds-input resize-none"></textarea>
                     <p class="text-xs text-gray-400 mt-1">AI will generate professional document based on this description</p>
                 </div>
 
                 <!-- Manual Mode: Title + Content -->
                 <div id="manualSectionTitle">
                     <label class="block text-sm font-medium text-gray-700 mb-1">Title</label>
-                    <input type="text" id="docTitle" placeholder="Document title" class="w-full px-4 py-2 border rounded-lg outline-none">
+                    <input type="text" id="docTitle" placeholder="Document title" class="ds-input">
                 </div>
                 <div id="manualSectionContent">
                     <label class="block text-sm font-medium text-gray-700 mb-1">Content</label>
-                    <textarea id="docContent" rows="6" placeholder="Document content..." class="w-full px-4 py-2 border rounded-lg outline-none resize-none"></textarea>
+                    <textarea id="docContent" rows="6" placeholder="Document content..." class="ds-input resize-none"></textarea>
                 </div>
                 
                 <div id="docExtras"></div>
@@ -115,7 +161,7 @@
     </div>
 
     <!-- View Modal -->
-    <div id="viewModal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center p-4">
+    <div id="viewModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6">
             <div class="flex justify-between items-center mb-4">
                 <h2 class="text-2xl font-bold text-gray-900" id="viewModalTitle">Document</h2>
@@ -152,10 +198,9 @@
         function filterByType(type) {
             currentType = type;
             document.querySelectorAll('.filter-btn').forEach(btn => {
-                btn.classList.remove('!text-teal-600', '!border-teal-600');
-                btn.classList.add('text-gray-600', 'border-transparent');
+                btn.classList.remove('active');
             });
-            document.querySelector(`.filter-btn[data-type="${type}"]`).classList.add('!text-teal-600', '!border-teal-600');
+            document.querySelector(`.filter-btn[data-type="${type}"]`).classList.add('active');
             renderDocuments();
         }
 
@@ -180,7 +225,7 @@
             const html = toDisplay.map(doc => {
                 const icon = typeIcons[doc.type] || defaultDocIcon;
                 const color = typeColors[doc.type] || 'gray';
-                return `<div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-all">
+                return `<div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-all">
                     <div class="p-6">
                         <div class="flex items-start justify-between mb-3">
                             ${icon}
@@ -193,10 +238,10 @@
                         <h3 class="text-lg font-bold text-gray-900 mb-1">${doc.title}</h3>
                         <p class="text-sm text-gray-500 mb-3">Type: ${doc.type.replace('-', ' ')}</p>
                         <p class="text-xs text-gray-400 mb-4">Created by ${doc.generatedByName || 'System'} • ${formatDate(doc.createdAt)}</p>
-                        <div class="flex gap-2">
-                            <button onclick="viewDocument('${doc._id}')" class="flex-1 px-3 py-1.5 bg-gray-100 text-gray-700 text-sm rounded-lg hover:bg-gray-200">View</button>
-                            <button onclick="downloadDocPDF('${doc._id}')" class="flex-1 px-3 py-1.5 bg-teal-100 text-teal-700 text-sm rounded-lg hover:bg-teal-200">PDF</button>
-                            ${doc.status !== 'approved' && USER.role === 'admin' ? `<button onclick="approveDoc('${doc._id}')" class="flex-1 px-3 py-1.5 bg-emerald-100 text-emerald-700 text-sm rounded-lg hover:bg-emerald-200">✓ Approve</button>` : ''}
+                        <div class="flex gap-2 flex-wrap">
+                            <button onclick="viewDocument('${doc._id}')" class="ds-btn ds-btn-sm ds-btn-secondary flex-1">View</button>
+                            <button onclick="downloadDocPDF('${doc._id}')" class="ds-btn ds-btn-sm ds-btn-outline flex-1">PDF</button>
+                            ${doc.status !== 'approved' && USER.role === 'admin' ? `<button onclick="approveDoc('${doc._id}')" class="ds-btn ds-btn-sm ds-btn-success flex-1">Approve</button>` : ''}
                         </div>
                     </div>
                 </div>`;
@@ -231,12 +276,12 @@
                         <h3 class="font-semibold text-gray-900 mb-3">Quotation Items</h3>
                         <div id="quotationItems" class="space-y-2 mb-3">
                             <div class="flex gap-2">
-                                <input type="text" placeholder="Description" class="flex-1 px-2 py-1 border rounded text-sm item-desc">
-                                <input type="number" placeholder="Qty" class="w-16 px-2 py-1 border rounded text-sm item-qty">
-                                <input type="number" placeholder="Rate" class="w-20 px-2 py-1 border rounded text-sm item-rate">
+                                <input type="text" placeholder="Description" class="flex-1 ds-input ds-input-sm item-desc">
+                                <input type="number" placeholder="Qty" class="w-16 ds-input ds-input-sm item-qty">
+                                <input type="number" placeholder="Rate" class="w-20 ds-input ds-input-sm item-rate">
                             </div>
                         </div>
-                        <button onclick="addQuotationItem()" class="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded hover:bg-gray-200">+ Add Item</button>
+                        <button onclick="addQuotationItem()" class="ds-btn ds-btn-sm ds-btn-secondary">+ Add Item</button>
                     </div>
                 `;
             }
@@ -471,15 +516,15 @@
             const aiBtn = document.getElementById('aiModeBtn');
             
             if (aiMode) {
-                aiBtn.classList.add('bg-teal-100', 'text-teal-700', 'active');
-                aiBtn.classList.remove('bg-gray-100', 'text-gray-700');
-                manualBtn.classList.remove('bg-teal-100', 'text-teal-700', 'active');
-                manualBtn.classList.add('bg-gray-100', 'text-gray-700');
+                aiBtn.classList.add('bg-slate-900', 'text-white', 'active');
+                aiBtn.classList.remove('bg-slate-100', 'text-slate-700');
+                manualBtn.classList.remove('bg-slate-900', 'text-white', 'active');
+                manualBtn.classList.add('bg-slate-100', 'text-slate-700');
             } else {
-                manualBtn.classList.add('bg-teal-100', 'text-teal-700', 'active');
-                manualBtn.classList.remove('bg-gray-100', 'text-gray-700');
-                aiBtn.classList.remove('bg-teal-100', 'text-teal-700', 'active');
-                aiBtn.classList.add('bg-gray-100', 'text-gray-700');
+                manualBtn.classList.add('bg-slate-900', 'text-white', 'active');
+                manualBtn.classList.remove('bg-slate-100', 'text-slate-700');
+                aiBtn.classList.remove('bg-slate-900', 'text-white', 'active');
+                aiBtn.classList.add('bg-slate-100', 'text-slate-700');
             }
 
             // Show/hide sections
@@ -629,9 +674,9 @@
             const div = document.createElement('div');
             div.className = 'flex gap-2';
             div.innerHTML = `
-                <input type="text" placeholder="Description" class="flex-1 px-2 py-1 border rounded text-sm item-desc">
-                <input type="number" placeholder="Qty" class="w-16 px-2 py-1 border rounded text-sm item-qty">
-                <input type="number" placeholder="Rate" class="w-20 px-2 py-1 border rounded text-sm item-rate">
+                <input type="text" placeholder="Description" class="flex-1 ds-input ds-input-sm item-desc">
+                <input type="number" placeholder="Qty" class="w-16 ds-input ds-input-sm item-qty">
+                <input type="number" placeholder="Rate" class="w-20 ds-input ds-input-sm item-rate">
             `;
             document.getElementById('quotationItems').appendChild(div);
         }
@@ -668,9 +713,15 @@
             } catch(e) {}
         }
 
-        function showToast(msg) {
+        function showToast(msg, type) {
+            type = type || 'success';
             const toast = document.createElement('div');
-            toast.className = 'fixed bottom-4 right-4 bg-emerald-500 text-white px-4 py-2 rounded-lg shadow-lg z-50';
+            const colorMap = {
+                success: 'bg-emerald-600',
+                error: 'bg-red-600',
+                info: 'bg-slate-800'
+            };
+            toast.className = 'fixed bottom-4 right-4 ' + (colorMap[type] || colorMap.info) + ' text-white px-4 py-2 rounded-lg shadow-lg z-50 text-sm font-medium';
             toast.textContent = msg;
             document.body.appendChild(toast);
             setTimeout(() => toast.remove(), 2000);

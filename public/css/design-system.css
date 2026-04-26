@@ -72,13 +72,15 @@ body {
 
 /* ======================== NAVIGATION ======================== */
 .ds-nav {
-    background: #ffffff;
-    border-bottom: 1px solid var(--gray-200);
+    background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     position: sticky;
     top: 0;
     z-index: 50;
     box-shadow: var(--shadow-xs);
-    height: 56px;
+    height: 60px;
 }
 
 .ds-nav-inner {
@@ -100,14 +102,16 @@ body {
 }
 
 .ds-nav-logo {
-    width: 34px;
-    height: 34px;
-    background: var(--primary-600);
+    width: 36px;
+    height: 36px;
+    background: #0f172a;
     border-radius: var(--radius-md);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    color: #ffffff;
+    box-shadow: 0 6px 16px -10px rgba(15, 23, 42, 0.7);
 }
 
 .ds-nav-logo svg {
@@ -116,11 +120,19 @@ body {
     color: #fff;
 }
 
+.ds-nav-logo-char {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1;
+}
+
 .ds-nav-title {
-    font-size: 16px;
-    font-weight: 700;
+    font-size: 15px;
+    font-weight: 800;
     color: var(--gray-800);
-    letter-spacing: -0.3px;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
 }
 
 .ds-nav-links {
@@ -146,9 +158,10 @@ body {
 }
 
 .ds-nav-link.active {
-    background: var(--primary-50);
-    color: var(--primary-700);
+    background: #0f172a;
+    color: #ffffff;
     font-weight: 600;
+    box-shadow: 0 6px 14px -10px rgba(15, 23, 42, 0.8);
 }
 
 .ds-nav-right {
@@ -235,7 +248,7 @@ body {
 .ds-mobile-menu {
     display: none;
     position: absolute;
-    top: 56px;
+    top: 60px;
     left: 0;
     right: 0;
     background: #fff;
@@ -251,6 +264,63 @@ body {
     display: block;
     padding: 10px 14px;
     border-radius: var(--radius-md);
+}
+
+/* ======================== GLOBAL FOOTER ======================== */
+.ds-global-footer {
+    margin-top: 40px;
+    border-top: 1px solid var(--gray-200);
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+}
+
+.ds-global-footer-inner {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 18px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    flex-wrap: wrap;
+    text-align: center;
+}
+
+.ds-global-footer-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--gray-800);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.ds-footer-logo {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: #0f172a;
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.ds-global-footer-note {
+    color: var(--gray-600);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+@media (max-width: 640px) {
+    .ds-global-footer-inner {
+        gap: 10px;
+        padding: 14px 12px;
+    }
 }
 
 @media (max-width: 768px) {

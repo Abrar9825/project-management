@@ -90,6 +90,17 @@ const api = {
         }
     },
 
+    getUserDetail: async (id) => {
+        try {
+            const res = await fetch(`${API_BASE_URL}/users/${id}/detail`, {
+                headers: api.getHeaders()
+            });
+            return await res.json();
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    },
+
     createUser: async (userData) => {
         try {
             const res = await fetch(`${API_BASE_URL}/users`, {

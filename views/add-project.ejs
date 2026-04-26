@@ -6,285 +6,867 @@
     <title>Add Project | Project Control System</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="/css/design-system.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/remixicon@4.5.0/fonts/remixicon.css" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+
+        :root {
+            --bg: #f8fafc;
+            --surface: #ffffff;
+            --surface-soft: #f8fafc;
+            --text: #0f172a;
+            --muted: #64748b;
+            --line: #e2e8f0;
+            --line-strong: #cbd5e1;
+            --primary: #0f172a;
+            --primary-soft: #eff6ff;
+            --primary-text: #1d4ed8;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --shadow-soft: 0 10px 30px -20px rgba(15, 23, 42, 0.35);
+        }
+
+        body {
+            min-height: 100vh;
+            background:
+                radial-gradient(circle at 10% -10%, rgba(59, 130, 246, 0.08), transparent 32%),
+                radial-gradient(circle at 90% -20%, rgba(16, 185, 129, 0.08), transparent 28%),
+                var(--bg);
+            color: var(--text);
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        .page-header {
+            background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+            border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+        }
+
+        .page-title {
+            font-size: clamp(1.6rem, 2.4vw, 2.05rem);
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            font-weight: 700;
+            color: var(--text);
+        }
+
+        .page-subtitle {
+            margin-top: 6px;
+            font-size: 14px;
+            color: var(--muted);
+        }
+
+        .pill-note {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            border-radius: 999px;
+            border: 1px solid #dbeafe;
+            background: #eff6ff;
+            color: #1d4ed8;
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .wizard-shell {
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-radius: 24px;
+            background: var(--surface);
+            box-shadow: var(--shadow-soft);
+            overflow: hidden;
+        }
+
+        .wizard-top {
+            padding: 18px 18px 6px;
+            border-bottom: 1px solid var(--line);
+            background: linear-gradient(180deg, #ffffff, #fbfdff);
+        }
+
+        .stepper {
+            position: relative;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            align-items: start;
+        }
+
+        .stepper-track,
+        .stepper-progress {
+            position: absolute;
+            top: 18px;
+            left: 16px;
+            right: 16px;
+            height: 2px;
+            border-radius: 99px;
+            pointer-events: none;
+        }
+
+        .stepper-track { background: #e2e8f0; }
+
+        .stepper-progress {
+            width: 0;
+            right: auto;
+            background: linear-gradient(90deg, #0f172a, #2563eb);
+            transition: width 0.35s ease;
+        }
+
+        .step-indicator {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 6px;
+            min-width: 0;
+        }
+
+        .step-circle {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            font-size: 13px;
+            font-weight: 700;
+            border: 1px solid var(--line);
+            background: #ffffff;
+            color: #64748b;
+            transition: all 0.2s;
+            box-shadow: 0 2px 6px rgba(2, 6, 23, 0.08);
+        }
+
+        .step-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: #64748b;
+            letter-spacing: 0.01em;
+        }
+
+        .step-active {
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+            border-color: #0f172a;
+            color: #ffffff;
+            box-shadow: 0 8px 18px -10px rgba(15, 23, 42, 0.7);
+        }
+
+        .step-complete {
+            background: linear-gradient(135deg, #10b981, #059669);
+            border-color: #059669;
+            color: #ffffff;
+            box-shadow: 0 8px 18px -10px rgba(5, 150, 105, 0.65);
+        }
+
+        .step-pending {
+            background: #ffffff;
+            border-color: #cbd5e1;
+            color: #94a3b8;
+        }
+
+        .step-content {
+            padding: 22px 18px;
+            animation: fadeInUp 0.24s ease;
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .section-head {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .section-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 12px;
+            display: grid;
+            place-items: center;
+            font-size: 17px;
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+
+        .section-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--text);
+        }
+
+        .section-subtitle {
+            margin-top: 2px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(1, minmax(0, 1fr));
+            gap: 14px;
+        }
+
+        .form-grid-2 {
+            display: grid;
+            grid-template-columns: repeat(1, minmax(0, 1fr));
+            gap: 14px;
+        }
+
+        .field label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 6px;
+            letter-spacing: 0.01em;
+        }
+
+        .form-input {
+            width: 100%;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            background: #ffffff;
+            color: var(--text);
+            font-size: 14px;
+            line-height: 1.2;
+            padding: 11px 13px;
+            outline: none;
+            transition: all 0.18s;
+        }
+
+        .form-input:hover { border-color: var(--line-strong); }
+
+        .form-input:focus {
+            border-color: #2563eb;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+        }
+
+        .textarea-input {
+            min-height: 90px;
+            resize: vertical;
+            line-height: 1.5;
+        }
+
+        .input-with-prefix {
+            position: relative;
+        }
+
+        .input-prefix {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #64748b;
+            font-size: 16px;
+            font-weight: 700;
+            pointer-events: none;
+        }
+
+        .priority-group {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .priority-pill {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            border: 1px solid var(--line);
+            background: #ffffff;
+            border-radius: 12px;
+            padding: 9px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #475569;
+            transition: all 0.18s;
+        }
+
+        .priority-pill i { font-size: 14px; }
+
+        .priority-pill:hover {
+            border-color: #cbd5e1;
+            background: #f8fafc;
+        }
+
+        input.peer:checked + .priority-pill {
+            color: #0f172a;
+            border-color: #2563eb;
+            background: #eff6ff;
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+        }
+
+        .team-grid {
+            display: grid;
+            grid-template-columns: repeat(1, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .team-card {
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            background: linear-gradient(180deg, #ffffff, #f8fafc);
+            padding: 12px;
+        }
+
+        .team-card-head {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+            color: #334155;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .team-card-head i {
+            width: 24px;
+            height: 24px;
+            border-radius: 8px;
+            display: grid;
+            place-items: center;
+            background: #e2e8f0;
+            color: #334155;
+            font-size: 13px;
+        }
+
+        .pay-shell {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 14px;
+        }
+
+        .total-box {
+            border-radius: 16px;
+            padding: 16px;
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+            color: #f8fafc;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .total-box label {
+            color: #cbd5e1;
+            margin-bottom: 8px;
+        }
+
+        .total-input {
+            width: 100%;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.92);
+            color: #0f172a;
+            font-weight: 700;
+            font-size: 22px;
+            line-height: 1.1;
+            padding: 12px 12px 12px 34px;
+            outline: none;
+        }
+
+        .total-input:focus {
+            box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35);
+            border-color: rgba(255, 255, 255, 0.4);
+        }
+
+        .terms-card {
+            border: 1px solid #dbeafe;
+            background: #eff6ff;
+            border-radius: 14px;
+            padding: 12px;
+        }
+
+        .terms-head {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #1e40af;
+            margin-bottom: 10px;
+        }
+
+        .terms-grid {
+            display: grid;
+            grid-template-columns: repeat(1, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .terms-mini {
+            border: 1px solid #bfdbfe;
+            background: #ffffff;
+            border-radius: 12px;
+            padding: 9px;
+        }
+
+        .terms-mini label {
+            margin-bottom: 4px;
+            font-size: 11px;
+            color: #1e40af;
+        }
+
+        .days-input {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .days-input .form-input {
+            padding: 8px 10px;
+            font-size: 13px;
+        }
+
+        .days-text {
+            font-size: 12px;
+            color: #1e40af;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .example-note {
+            margin-top: 8px;
+            border: 1px solid #bfdbfe;
+            border-radius: 10px;
+            background: #ffffff;
+            padding: 8px 10px;
+            font-size: 11px;
+            color: #1e3a8a;
+        }
+
+        .milestone-card {
+            border: 1px solid var(--line);
+            background: var(--surface-soft);
+            border-radius: 14px;
+            padding: 12px;
+        }
+
+        .milestone-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 9px;
+            gap: 8px;
+        }
+
+        .milestone-title {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #334155;
+        }
+
+        .badge-total {
+            font-size: 11px;
+            font-weight: 700;
+            border-radius: 999px;
+            padding: 5px 10px;
+            white-space: nowrap;
+        }
+
+        .form-footer {
+            padding: 14px 18px;
+            border-top: 1px solid var(--line);
+            background: #f8fafc;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 9px 14px;
+            transition: all 0.2s;
+            cursor: pointer;
+            border: 1px solid transparent;
+            text-decoration: none;
+        }
+
+        .btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+        .btn-ghost {
+            border-color: #cbd5e1;
+            background: #ffffff;
+            color: #334155;
+        }
+
+        .btn-ghost:hover {
+            border-color: #94a3b8;
+            background: #f8fafc;
+        }
+
+        .btn-primary {
+            background: #0f172a;
+            color: #ffffff;
+        }
+
+        .btn-primary:hover { background: #1e293b; }
+
+        .btn-success {
+            background: linear-gradient(135deg, #059669, #10b981);
+            color: #ffffff;
+        }
+
+        .btn-success:hover { filter: brightness(1.04); }
+
+        .alert-error {
+            display: none;
+            margin-bottom: 14px;
+            border: 1px solid #fecaca;
+            background: #fef2f2;
+            color: #b91c1c;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 500;
+            padding: 10px 12px;
+        }
+
+        .hidden { display: none !important; }
+
+        @media (min-width: 640px) {
+            .wizard-top,
+            .step-content,
+            .form-footer {
+                padding-left: 22px;
+                padding-right: 22px;
+            }
+
+            .priority-group {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+
+            .form-grid-2 {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .terms-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .team-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (min-width: 1024px) {
+            .pay-shell {
+                grid-template-columns: 1.1fr 1fr;
+                align-items: start;
+            }
+        }
+    </style>
 </head>
-<body class="bg-gray-50 min-h-screen">
+<body>
 
     <%- include('partials/nav', { activePage: 'projects' }) %>
 
-    <!-- Main Content -->
-    <main class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
-        
-        <!-- Page Header -->
-        <div class="mb-4">
-            <h1 class="ds-page-title" id="pageTitle">Create New Project</h1>
-            <p class="ds-page-subtitle" id="pageSubtitle">Fill in the details to set up a new project</p>
-        </div>
-
-        <!-- Stepper -->
-        <div class="mb-5">
-            <div class="flex items-center justify-between relative">
-                <div class="absolute top-4 left-0 right-0 h-0.5 bg-gray-200 z-0"></div>
-                <div id="progressLine" class="absolute top-4 left-0 h-0.5 bg-teal-500 z-0 transition-all duration-500" style="width: 0%"></div>
-                
-                <div class="flex flex-col items-center z-10 step-indicator" data-step="1">
-                    <div id="step1Circle" class="w-8 h-8 rounded-full step-active flex items-center justify-center text-white text-sm font-bold shadow transition-all">1</div>
-                    <span class="mt-1 text-xs font-medium text-teal-600">Basic Info</span>
+    <header class="page-header">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-7">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4" id="contextBadgeHost">
+                <div>
+                    <h1 class="page-title" id="pageTitle">Create New Project</h1>
+                    <p class="page-subtitle" id="pageSubtitle">Set project basics, assign team, and configure payments in 3 smart steps.</p>
                 </div>
-                <div class="flex flex-col items-center z-10 step-indicator" data-step="2">
-                    <div id="step2Circle" class="w-8 h-8 rounded-full step-pending flex items-center justify-center text-gray-400 text-sm font-bold transition-all">2</div>
-                    <span class="mt-1 text-xs font-medium text-gray-400">Team</span>
-                </div>
-                <div class="flex flex-col items-center z-10 step-indicator" data-step="3">
-                    <div id="step3Circle" class="w-8 h-8 rounded-full step-pending flex items-center justify-center text-gray-400 text-sm font-bold transition-all">3</div>
-                    <span class="mt-1 text-xs font-medium text-gray-400">Payment</span>
-                </div>
+                <a href="/projects" class="btn btn-ghost w-fit">
+                    <i class="ri-arrow-left-line"></i>
+                    Back to Projects
+                </a>
             </div>
         </div>
+    </header>
 
-        <!-- Error Message -->
-        <div id="errorMessage" class="hidden mb-3 p-3 text-sm bg-red-50 border border-red-200 text-red-700 rounded-lg"></div>
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-7">
+        <div id="errorMessage" class="alert-error"></div>
 
-        <!-- Form Card -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+        <section class="wizard-shell">
+            <div class="wizard-top">
+                <div class="stepper">
+                    <div class="stepper-track"></div>
+                    <div id="progressLine" class="stepper-progress"></div>
+
+                    <div class="step-indicator" data-step="1">
+                        <div id="step1Circle" class="step-circle step-active">1</div>
+                        <span class="step-label">Basic Info</span>
+                    </div>
+                    <div class="step-indicator" data-step="2">
+                        <div id="step2Circle" class="step-circle step-pending">2</div>
+                        <span class="step-label">Team</span>
+                    </div>
+                    <div class="step-indicator" data-step="3">
+                        <div id="step3Circle" class="step-circle step-pending">3</div>
+                        <span class="step-label">Payment</span>
+                    </div>
+                </div>
+            </div>
+
             <form id="projectForm" onsubmit="return false;">
 
-                <!-- ==================== Step 1: Basic Info ==================== -->
-                <div id="step1Content" class="step-content p-5">
-                    <div class="flex items-center gap-2 mb-4">
-                        <div class="w-7 h-7 bg-teal-600 rounded-lg flex items-center justify-center">
-                            <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                            </svg>
+                <div id="step1Content" class="step-content">
+                    <div class="section-head">
+                        <div class="section-icon"><i class="ri-information-line"></i></div>
+                        <div>
+                            <h2 class="section-title">Basic Information</h2>
+                            <p class="section-subtitle">Project identity, client details, timeline and priority.</p>
                         </div>
-                        <h2 class="text-base font-semibold text-gray-900">Basic Information</h2>
                     </div>
-                    
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div class="md:col-span-2">
-                            <label class="block text-xs font-medium text-gray-600 mb-1">Project Name *</label>
-                            <input type="text" id="projectName" placeholder="Enter project name" class="ds-input ds-input-sm" required>
+
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="projectName">Project Name *</label>
+                            <input type="text" id="projectName" class="form-input" placeholder="Enter project name" required>
                         </div>
-                        
-                        <div class="md:col-span-2">
-                            <label class="block text-xs font-medium text-gray-600 mb-1">Description</label>
-                            <textarea id="projectDescription" rows="2" placeholder="Brief project description..." class="ds-input ds-input-sm resize-none"></textarea>
+
+                        <div class="field">
+                            <label for="projectDescription">Description</label>
+                            <textarea id="projectDescription" class="form-input textarea-input" placeholder="Brief project description..."></textarea>
                         </div>
-                        
-                        <div>
-                            <label class="block text-xs font-medium text-gray-600 mb-1">Client Name *</label>
-                            <input type="text" id="clientName" placeholder="Enter client name" class="ds-input ds-input-sm" required>
-                        </div>
-                        
-                        <div>
-                            <label class="block text-xs font-medium text-gray-600 mb-1">Client Email</label>
-                            <input type="email" id="clientEmail" placeholder="client@example.com" class="ds-input ds-input-sm">
-                        </div>
-                        
-                        <div>
-                            <label class="block text-xs font-medium text-gray-600 mb-1">Project Type *</label>
-                            <select id="projectType" class="ds-input ds-input-sm bg-white" required>
-                                <option value="">Select type</option>
-                                <option value="web">Web Application</option>
-                                <option value="mobile">Mobile App</option>
-                                <option value="desktop">Desktop Application</option>
-                                <option value="ecommerce">E-Commerce</option>
-                                <option value="crm">CRM/ERP System</option>
-                                <option value="api">API Development</option>
-                                <option value="other">Other</option>
-                            </select>
-                        </div>
-                        
-                        <div class="md:col-span-2">
-                            <label class="block text-xs font-medium text-gray-600 mb-1">Priority *</label>
-                            <div class="flex gap-2">
-                                <label class="flex-1 cursor-pointer">
-                                    <input type="radio" name="priority" value="low" class="peer hidden">
-                                    <div class="text-center py-1.5 px-2 rounded-lg border border-gray-200 text-xs peer-checked:border-emerald-500 peer-checked:bg-emerald-50 peer-checked:text-emerald-700 transition-all font-medium">Low</div>
-                                </label>
-                                <label class="flex-1 cursor-pointer">
-                                    <input type="radio" name="priority" value="medium" class="peer hidden" checked>
-                                    <div class="text-center py-1.5 px-2 rounded-lg border border-gray-200 text-xs peer-checked:border-blue-500 peer-checked:bg-blue-50 peer-checked:text-blue-700 transition-all font-medium">Medium</div>
-                                </label>
-                                <label class="flex-1 cursor-pointer">
-                                    <input type="radio" name="priority" value="high" class="peer hidden">
-                                    <div class="text-center py-1.5 px-2 rounded-lg border border-gray-200 text-xs peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:text-orange-700 transition-all font-medium">High</div>
-                                </label>
-                                <label class="flex-1 cursor-pointer">
-                                    <input type="radio" name="priority" value="critical" class="peer hidden">
-                                    <div class="text-center py-1.5 px-2 rounded-lg border border-gray-200 text-xs peer-checked:border-red-500 peer-checked:bg-red-50 peer-checked:text-red-700 transition-all font-medium">Critical</div>
-                                </label>
+
+                        <div class="form-grid-2">
+                            <div class="field">
+                                <label for="clientName">Client Name *</label>
+                                <input type="text" id="clientName" class="form-input" placeholder="Enter client name" required>
+                            </div>
+                            <div class="field">
+                                <label for="clientEmail">Client Email</label>
+                                <input type="email" id="clientEmail" class="form-input" placeholder="client@example.com">
                             </div>
                         </div>
-                        
-                        <div>
-                            <label class="block text-xs font-medium text-gray-600 mb-1">Start Date</label>
-                            <input type="date" id="startDate" class="ds-input ds-input-sm">
+
+                        <div class="form-grid-2">
+                            <div class="field">
+                                <label for="projectType">Project Type *</label>
+                                <select id="projectType" class="form-input" required>
+                                    <option value="">Select type</option>
+                                    <option value="web">Web Application</option>
+                                    <option value="mobile">Mobile App</option>
+                                    <option value="desktop">Desktop Application</option>
+                                    <option value="ecommerce">E-Commerce</option>
+                                    <option value="crm">CRM / ERP System</option>
+                                    <option value="api">API Development</option>
+                                    <option value="other">Other</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label>Priority *</label>
+                                <div class="priority-group">
+                                    <label>
+                                        <input type="radio" name="priority" value="low" class="peer hidden">
+                                        <div class="priority-pill"><i class="ri-arrow-down-circle-line"></i>Low</div>
+                                    </label>
+                                    <label>
+                                        <input type="radio" name="priority" value="medium" class="peer hidden" checked>
+                                        <div class="priority-pill"><i class="ri-equal-line"></i>Medium</div>
+                                    </label>
+                                    <label>
+                                        <input type="radio" name="priority" value="high" class="peer hidden">
+                                        <div class="priority-pill"><i class="ri-arrow-up-circle-line"></i>High</div>
+                                    </label>
+                                    <label>
+                                        <input type="radio" name="priority" value="critical" class="peer hidden">
+                                        <div class="priority-pill"><i class="ri-alarm-warning-line"></i>Critical</div>
+                                    </label>
+                                </div>
+                            </div>
                         </div>
-                        
-                        <div>
-                            <label class="block text-xs font-medium text-gray-600 mb-1">Expected Delivery</label>
-                            <input type="date" id="dueDate" class="ds-input ds-input-sm">
+
+                        <div class="form-grid-2">
+                            <div class="field">
+                                <label for="startDate">Start Date</label>
+                                <input type="date" id="startDate" class="form-input">
+                            </div>
+                            <div class="field">
+                                <label for="dueDate">Expected Delivery</label>
+                                <input type="date" id="dueDate" class="form-input">
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- ==================== Step 2: Team ==================== -->
-                <div id="step2Content" class="step-content p-5 hidden">
-                    <div class="flex items-center gap-2 mb-4">
-                        <div class="w-7 h-7 bg-teal-600 rounded-lg flex items-center justify-center">
-                            <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/>
-                            </svg>
+                <div id="step2Content" class="step-content hidden">
+                    <div class="section-head">
+                        <div class="section-icon"><i class="ri-team-line"></i></div>
+                        <div>
+                            <h2 class="section-title">Team Assignment</h2>
+                            <p class="section-subtitle">Map each role so project lifecycle remains accountable.</p>
                         </div>
-                        <h2 class="text-base font-semibold text-gray-900">Team Assignment</h2>
                     </div>
-                    
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div class="bg-teal-50 p-3 rounded-lg border border-teal-100">
-                            <label class="block text-xs font-medium text-teal-700 mb-1">Project Manager *</label>
-                            <select id="teamPM" class="w-full px-3 py-2 text-sm border border-teal-200 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all outline-none bg-white">
+
+                    <div class="team-grid">
+                        <div class="team-card">
+                            <div class="team-card-head"><i class="ri-flag-line"></i>Project Manager *</div>
+                            <select id="teamPM" class="form-input">
                                 <option value="">Select PM</option>
                             </select>
                         </div>
-                        
-                        <div class="bg-pink-50 p-3 rounded-lg border border-pink-100">
-                            <label class="block text-xs font-medium text-pink-700 mb-1">Designer</label>
-                            <select id="teamDesigner" class="w-full px-3 py-2 text-sm border border-pink-200 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-transparent transition-all outline-none bg-white">
+
+                        <div class="team-card">
+                            <div class="team-card-head"><i class="ri-palette-line"></i>Designer</div>
+                            <select id="teamDesigner" class="form-input">
                                 <option value="">Select Designer</option>
                             </select>
                         </div>
-                        
-                        <div class="bg-cyan-50 p-3 rounded-lg border border-cyan-100">
-                            <label class="block text-xs font-medium text-cyan-700 mb-1">Frontend Developer</label>
-                            <select id="teamFrontend" class="w-full px-3 py-2 text-sm border border-cyan-200 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all outline-none bg-white">
+
+                        <div class="team-card">
+                            <div class="team-card-head"><i class="ri-code-s-slash-line"></i>Frontend Developer</div>
+                            <select id="teamFrontend" class="form-input">
                                 <option value="">Select Frontend Dev</option>
                             </select>
                         </div>
-                        
-                        <div class="bg-emerald-50 p-3 rounded-lg border border-emerald-100">
-                            <label class="block text-xs font-medium text-emerald-700 mb-1">Backend Developer</label>
-                            <select id="teamBackend" class="w-full px-3 py-2 text-sm border border-emerald-200 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all outline-none bg-white">
+
+                        <div class="team-card">
+                            <div class="team-card-head"><i class="ri-server-line"></i>Backend Developer</div>
+                            <select id="teamBackend" class="form-input">
                                 <option value="">Select Backend Dev</option>
                             </select>
                         </div>
-                        
-                        <div class="bg-amber-50 p-3 rounded-lg border border-amber-100">
-                            <label class="block text-xs font-medium text-amber-700 mb-1">QA Engineer</label>
-                            <select id="teamQA" class="w-full px-3 py-2 text-sm border border-amber-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all outline-none bg-white">
+
+                        <div class="team-card">
+                            <div class="team-card-head"><i class="ri-bug-line"></i>QA Engineer</div>
+                            <select id="teamQA" class="form-input">
                                 <option value="">Select QA</option>
                             </select>
                         </div>
-                        
-                        <div class="bg-gray-50 p-3 rounded-lg border border-gray-200">
-                            <label class="block text-xs font-medium text-gray-700 mb-1">DevOps Engineer</label>
-                            <select id="teamDevOps" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-gray-500 focus:border-transparent transition-all outline-none bg-white">
+
+                        <div class="team-card">
+                            <div class="team-card-head"><i class="ri-cloud-line"></i>DevOps Engineer</div>
+                            <select id="teamDevOps" class="form-input">
                                 <option value="">Select DevOps</option>
                             </select>
                         </div>
                     </div>
                 </div>
 
-                <!-- ==================== Step 3: Payment ==================== -->
-                <div id="step3Content" class="step-content p-5 hidden">
-                    <div class="flex items-center gap-2 mb-4">
-                        <div class="w-7 h-7 bg-amber-500 rounded-lg flex items-center justify-center">
-                            <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                            </svg>
+                <div id="step3Content" class="step-content hidden">
+                    <div class="section-head">
+                        <div class="section-icon"><i class="ri-bank-card-line"></i></div>
+                        <div>
+                            <h2 class="section-title">Payment Setup</h2>
+                            <p class="section-subtitle">Split advance and milestones with due-term visibility.</p>
                         </div>
-                        <h2 class="text-base font-semibold text-gray-900">Payment Setup</h2>
                     </div>
-                    
-                    <div class="space-y-4">
-                        <!-- Total Amount -->
-                        <div class="bg-teal-600 p-4 rounded-xl">
-                            <label class="block text-xs font-medium text-white/80 mb-1">Total Project Amount *</label>
-                            <div class="relative">
-                                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-base font-bold text-gray-400">$</span>
-                                <input type="number" id="totalAmount" placeholder="0.00" class="w-full pl-8 pr-3 py-2.5 text-xl font-bold border-0 rounded-lg focus:ring-2 focus:ring-white focus:ring-opacity-50 outline-none" required>
+
+                    <div class="pay-shell">
+                        <div class="total-box">
+                            <label for="totalAmount">Total Project Amount *</label>
+                            <div class="input-with-prefix">
+                                <span class="input-prefix">$</span>
+                                <input type="number" id="totalAmount" class="total-input" placeholder="0.00" required>
                             </div>
-                        </div>
-                        
-                        <!-- Advance & Milestones Config -->
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <label class="block text-xs font-medium text-gray-600 mb-1">Advance Percentage</label>
-                                <div class="relative">
-                                    <input type="number" id="advancePercent" placeholder="25" min="0" max="100" value="25" class="ds-input ds-input-sm">
-                                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-medium">%</span>
-                                </div>
-                                <p class="text-[11px] text-gray-400 mt-0.5">Advance: $<span id="advanceAmountDisplay">0.00</span></p>
-                            </div>
-                            
-                            <div>
-                                <label class="block text-xs font-medium text-gray-600 mb-1">Number of Milestones</label>
-                                <select id="milestoneCount" class="ds-input ds-input-sm bg-white">
-                                    <option value="1">1 Milestone</option>
-                                    <option value="2">2 Milestones</option>
-                                    <option value="3" selected>3 Milestones</option>
-                                    <option value="4">4 Milestones</option>
-                                    <option value="5">5 Milestones</option>
-                                    <option value="6">6 Milestones</option>
-                                </select>
-                            </div>
-                        </div>
-                        
-                        <!-- Payment Terms -->
-                        <div class="bg-blue-50 border border-blue-200 rounded-xl p-3">
-                            <div class="flex items-center gap-1.5 mb-2">
-                                <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                <label class="text-xs font-semibold text-blue-900">Payment Terms</label>
-                            </div>
-                            <div class="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label class="block text-[11px] font-medium text-blue-800 mb-0.5">Advance Due In</label>
-                                    <div class="flex items-center gap-1.5">
-                                        <input type="number" id="advanceDueDate" min="1" max="30" value="1" class="w-full px-2.5 py-1.5 text-sm border border-blue-200 bg-white rounded-lg focus:ring-2 focus:ring-blue-400 outline-none transition-all">
-                                        <span class="text-xs text-blue-700 font-medium">days</span>
-                                    </div>
-                                </div>
-                                <div>
-                                    <label class="block text-[11px] font-medium text-blue-800 mb-0.5">Milestone Grace Period</label>
-                                    <div class="flex items-center gap-1.5">
-                                        <input type="number" id="milestoneDueDate" min="1" max="60" value="15" class="w-full px-2.5 py-1.5 text-sm border border-blue-200 bg-white rounded-lg focus:ring-2 focus:ring-blue-400 outline-none transition-all">
-                                        <span class="text-xs text-blue-700 font-medium">days</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="mt-2 p-2 bg-white rounded-md border border-blue-100">
-                                <p class="text-[11px] text-blue-800">Example: Milestone on 15th → due <span id="dueDateExample" class="font-semibold">30th</span> (15 days grace)</p>
-                            </div>
+                            <p class="text-[11px] text-slate-300 mt-2">Use complete contract value for accurate milestone distribution.</p>
                         </div>
 
-                        <!-- Milestone Breakdown -->
-                        <div id="milestoneBreakdown" class="bg-gray-50 p-3 rounded-xl border border-gray-100">
-                            <div class="flex items-center justify-between mb-2">
-                                <h4 class="text-xs font-medium text-gray-700">Payment Breakdown</h4>
-                                <span class="text-[11px] font-medium px-1.5 py-0.5 rounded-md" id="totalPercentBadge">Total: 100%</span>
+                        <div class="form-grid">
+                            <div class="form-grid-2">
+                                <div class="field">
+                                    <label for="advancePercent">Advance Percentage</label>
+                                    <div class="input-with-prefix">
+                                        <input type="number" id="advancePercent" class="form-input" min="0" max="100" value="25">
+                                        <span class="input-prefix" style="left:auto;right:12px;font-size:13px;">%</span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-500 mt-1">Advance: $<span id="advanceAmountDisplay">0.00</span></p>
+                                </div>
+                                <div class="field">
+                                    <label for="milestoneCount">Number of Milestones</label>
+                                    <select id="milestoneCount" class="form-input">
+                                        <option value="1">1 Milestone</option>
+                                        <option value="2">2 Milestones</option>
+                                        <option value="3" selected>3 Milestones</option>
+                                        <option value="4">4 Milestones</option>
+                                        <option value="5">5 Milestones</option>
+                                        <option value="6">6 Milestones</option>
+                                    </select>
+                                </div>
                             </div>
-                            <div class="space-y-2" id="milestoneList"></div>
+
+                            <div class="terms-card">
+                                <div class="terms-head">
+                                    <i class="ri-time-line"></i>
+                                    Payment Terms
+                                </div>
+                                <div class="terms-grid">
+                                    <div class="terms-mini">
+                                        <label for="advanceDueDate">Advance Due In</label>
+                                        <div class="days-input">
+                                            <input type="number" id="advanceDueDate" min="1" max="30" value="1" class="form-input">
+                                            <span class="days-text">days</span>
+                                        </div>
+                                    </div>
+                                    <div class="terms-mini">
+                                        <label for="milestoneDueDate">Milestone Grace</label>
+                                        <div class="days-input">
+                                            <input type="number" id="milestoneDueDate" min="1" max="60" value="15" class="form-input">
+                                            <span class="days-text">days</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="example-note">
+                                    Example: Milestone on 15th -> due <span id="dueDateExample" class="font-semibold">30th</span> (grace included)
+                                </div>
+                            </div>
                         </div>
+                    </div>
+
+                    <div class="milestone-card mt-4" id="milestoneBreakdown">
+                        <div class="milestone-head">
+                            <div class="milestone-title"><i class="ri-pie-chart-line"></i>Payment Breakdown</div>
+                            <span class="badge-total" id="totalPercentBadge">Total: 100%</span>
+                        </div>
+                        <div class="space-y-2" id="milestoneList"></div>
                     </div>
                 </div>
 
-                <!-- Form Actions -->
-                <div class="px-5 py-3 bg-gray-50 border-t border-gray-100 flex justify-between">
-                    <button type="button" id="prevBtn" onclick="prevStep()" class="ds-btn ds-btn-sm ds-btn-ghost hidden">
-                        ← Previous
+                <div class="form-footer">
+                    <button type="button" id="prevBtn" onclick="prevStep()" class="btn btn-ghost hidden">
+                        <i class="ri-arrow-left-line"></i>
+                        Previous
                     </button>
-                    
-                    <div class="flex gap-2 ml-auto">
-                        <a class="ds-btn ds-btn-sm ds-btn-ghost" id="cancelBtn" href='/projects'>Cancel</a>
-                        <button type="button" id="nextBtn" onclick="nextStep()" class="ds-btn ds-btn-sm ds-btn-primary">
-                            Next Step →
+
+                    <div class="flex items-center gap-2 ml-auto">
+                        <a class="btn btn-ghost" id="cancelBtn" href="/projects">
+                            <i class="ri-close-line"></i>
+                            Cancel
+                        </a>
+                        <button type="button" id="nextBtn" onclick="nextStep()" class="btn btn-primary">
+                            Next Step
+                            <i class="ri-arrow-right-line"></i>
                         </button>
-                        <button type="button" id="submitBtn" onclick="createProject()" class="ds-btn ds-btn-sm ds-btn-success hidden">
-                            Create Project ✓
+                        <button type="button" id="submitBtn" onclick="createProject()" class="btn btn-success hidden">
+                            <i class="ri-check-line"></i>
+                            Create Project
                         </button>
                     </div>
                 </div>
             </form>
-        </div>
+        </section>
     </main>
 
     <script src="/js/api.js"></script>
@@ -293,43 +875,44 @@
         const totalSteps = 3;
         let allUsers = [];
         let milestonePercents = [];
-        
-        // ==================== EDIT MODE DETECTION ====================
+
         const urlParams = new URLSearchParams(window.location.search);
         const editProjectId = urlParams.get('edit');
         const leadId = urlParams.get('leadId');
         const isEditMode = !!editProjectId;
         const isLeadConversion = !!leadId;
 
-        // ==================== STEPPER ====================
         function updateStepper() {
             const progressLine = document.getElementById('progressLine');
             progressLine.style.width = `${((currentStep - 1) / (totalSteps - 1)) * 100}%`;
-            
+
             for (let i = 1; i <= totalSteps; i++) {
                 const circle = document.getElementById(`step${i}Circle`);
                 const indicator = document.querySelector(`.step-indicator[data-step="${i}"]`);
                 const label = indicator.querySelector('span');
-                
+
                 if (i < currentStep) {
-                    circle.className = 'w-8 h-8 rounded-full step-complete flex items-center justify-center text-white text-sm font-bold shadow transition-all';
-                    circle.innerHTML = '✓';
-                    label.className = 'mt-1 text-xs font-medium text-emerald-600';
+                    circle.className = 'step-circle step-complete';
+                    circle.innerHTML = '<i class="ri-check-line"></i>';
+                    label.className = 'step-label';
+                    label.style.color = '#059669';
                 } else if (i === currentStep) {
-                    circle.className = 'w-8 h-8 rounded-full step-active flex items-center justify-center text-white text-sm font-bold shadow transition-all';
+                    circle.className = 'step-circle step-active';
                     circle.innerHTML = i;
-                    label.className = 'mt-1 text-xs font-medium text-teal-600';
+                    label.className = 'step-label';
+                    label.style.color = '#1d4ed8';
                 } else {
-                    circle.className = 'w-8 h-8 rounded-full step-pending flex items-center justify-center text-gray-400 text-sm font-bold transition-all';
+                    circle.className = 'step-circle step-pending';
                     circle.innerHTML = i;
-                    label.className = 'mt-1 text-xs font-medium text-gray-400';
+                    label.className = 'step-label';
+                    label.style.color = '#64748b';
                 }
             }
-            
+
             document.querySelectorAll('.step-content').forEach((c, i) => {
                 c.classList.toggle('hidden', i + 1 !== currentStep);
             });
-            
+
             document.getElementById('prevBtn').classList.toggle('hidden', currentStep === 1);
             document.getElementById('nextBtn').classList.toggle('hidden', currentStep === totalSteps);
             document.getElementById('submitBtn').classList.toggle('hidden', currentStep !== totalSteps);
@@ -356,7 +939,7 @@
                     showError('Please enter a valid total amount');
                     return false;
                 }
-                // check percentages sum
+
                 const advPct = parseFloat(document.getElementById('advancePercent').value) || 0;
                 const msPct = milestonePercents.reduce((s, p) => s + p, 0);
                 const sum = advPct + msPct;
@@ -372,7 +955,9 @@
             if (validateStep(currentStep)) {
                 currentStep++;
                 updateStepper();
-                if (currentStep === 3) renderMilestones();
+                if (currentStep === 3) {
+                    renderMilestones();
+                }
             }
         }
 
@@ -381,7 +966,6 @@
             updateStepper();
         }
 
-        // ==================== LOAD USERS ====================
         async function loadUsers() {
             try {
                 const result = await api.getUsers();
@@ -396,7 +980,6 @@
             }
         }
 
-        // ==================== LOAD LEAD FOR CONVERSION ====================
         async function loadLeadForConversion() {
             try {
                 const token = localStorage.getItem('token');
@@ -404,42 +987,36 @@
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
                 const data = await res.json();
-                
+
                 if (!data.success || !data.data) {
                     showError('Failed to load lead data');
                     return;
                 }
-                
+
                 const lead = data.data;
-                
-                // Add breadcrumb info
-                const pageHeader = document.querySelector('[class*="flex justify-between items-start"]');
-                if (pageHeader) {
-                    pageHeader.innerHTML += `
-                        <div class="bg-teal-50 border border-teal-200 rounded-lg px-3 py-2 text-xs">
-                            <p class="text-teal-600 font-medium">Converting from Lead:</p>
-                            <p class="text-teal-800 font-bold">${lead.company}</p>
-                        </div>
-                    `;
+                const badgeHost = document.getElementById('contextBadgeHost');
+                if (badgeHost) {
+                    const note = document.createElement('div');
+                    note.className = 'pill-note';
+                    note.innerHTML = `<i class="ri-exchange-line"></i>Converting lead: ${lead.company || 'Untitled'}`;
+                    badgeHost.appendChild(note);
                 }
-                
-                // Pre-fill form with lead data
+
                 document.getElementById('projectName').value = lead.company || '';
                 document.getElementById('projectDescription').value = lead.description || '';
-                document.getElementById('clientName').value = `${lead.firstName} ${lead.lastName}`.trim() || '';
+                document.getElementById('clientName').value = `${lead.firstName || ''} ${lead.lastName || ''}`.trim();
                 document.getElementById('clientEmail').value = lead.email || '';
                 document.getElementById('projectType').value = lead.projectType || 'web';
+
                 if (lead.budget) {
                     document.getElementById('totalAmount').value = lead.budget;
                 }
-                
-                // Set default dates
+
                 const today = new Date().toISOString().split('T')[0];
                 document.getElementById('startDate').value = today;
                 const threeMonths = new Date();
                 threeMonths.setMonth(threeMonths.getMonth() + 3);
                 document.getElementById('dueDate').value = threeMonths.toISOString().split('T')[0];
-                
             } catch (err) {
                 console.error('Error loading lead:', err);
                 showError('Failed to load lead data');
@@ -455,7 +1032,7 @@
                 { selectId: 'teamQA', label: 'Select QA' },
                 { selectId: 'teamDevOps', label: 'Select DevOps' }
             ];
-            
+
             roles.forEach(({ selectId, label }) => {
                 const select = document.getElementById(selectId);
                 select.innerHTML = `<option value="">${label}</option>`;
@@ -465,29 +1042,26 @@
             });
         }
 
-        // ==================== MILESTONE PERCENTAGES ====================
         function renderMilestones() {
             const total = parseFloat(document.getElementById('totalAmount').value) || 0;
             const advPct = parseFloat(document.getElementById('advancePercent').value) || 0;
             const count = parseInt(document.getElementById('milestoneCount').value) || 3;
             const advanceAmount = (total * advPct / 100);
-            
+
             document.getElementById('advanceAmountDisplay').textContent = advanceAmount.toFixed(2);
-            
-            // Initialize milestone percents if needed
+
             const remainingPct = 100 - advPct;
             if (milestonePercents.length !== count) {
                 const each = count > 0 ? parseFloat((remainingPct / count).toFixed(1)) : 0;
                 milestonePercents = Array(count).fill(each);
-                // Fix rounding so it sums correctly
                 const diff = remainingPct - milestonePercents.reduce((s, p) => s + p, 0);
                 if (milestonePercents.length > 0) {
                     milestonePercents[milestonePercents.length - 1] = parseFloat((milestonePercents[milestonePercents.length - 1] + diff).toFixed(1));
                 }
             }
-            
+
             let html = `
-                <div class="flex items-center justify-between p-2 bg-emerald-50 rounded-lg">
+                <div class="flex items-center justify-between p-2 bg-emerald-50 rounded-lg border border-emerald-100">
                     <div class="flex items-center gap-2">
                         <span class="w-6 h-6 bg-emerald-500 text-white rounded flex items-center justify-center text-xs font-bold">A</span>
                         <span class="text-xs font-medium text-emerald-700">Advance</span>
@@ -498,43 +1072,44 @@
                     </div>
                 </div>
             `;
-            
+
             for (let i = 0; i < count; i++) {
                 const pct = milestonePercents[i] || 0;
                 const amount = (total * pct / 100);
                 html += `
-                    <div class="flex items-center justify-between p-2 bg-white rounded-lg border border-gray-100">
+                    <div class="flex items-center justify-between p-2 bg-white rounded-lg border border-slate-200">
                         <div class="flex items-center gap-2">
-                            <span class="w-6 h-6 bg-teal-500 text-white rounded flex items-center justify-center text-xs font-bold">${i + 1}</span>
-                            <span class="text-xs font-medium text-gray-700">Milestone ${i + 1}</span>
+                            <span class="w-6 h-6 bg-slate-900 text-white rounded flex items-center justify-center text-xs font-bold">${i + 1}</span>
+                            <span class="text-xs font-medium text-slate-700">Milestone ${i + 1}</span>
                         </div>
                         <div class="flex items-center gap-1.5">
                             <input type="number" value="${pct}" min="0" max="100" step="0.1"
                                    onchange="updateMilestonePercent(${i}, this.value)"
                                    oninput="updateMilestonePercent(${i}, this.value)"
-                                   class="w-16 px-1.5 py-1 text-xs text-center border border-gray-200 rounded focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none font-medium">
-                            <span class="text-gray-400 text-xs">%</span>
-                            <span class="font-bold text-gray-700 text-sm min-w-[70px] text-right" id="msAmt${i}">$${amount.toFixed(2)}</span>
+                                   class="w-16 px-1.5 py-1 text-xs text-center border border-slate-300 rounded focus:ring-2 focus:ring-slate-400 focus:border-transparent outline-none font-medium">
+                            <span class="text-slate-400 text-xs">%</span>
+                            <span class="font-bold text-slate-700 text-sm min-w-[70px] text-right" id="msAmt${i}">$${amount.toFixed(2)}</span>
                         </div>
                     </div>
                 `;
             }
-            
+
             document.getElementById('milestoneList').innerHTML = html;
             updateTotalPercentBadge();
         }
 
         function updateMilestonePercent(index, value) {
             milestonePercents[index] = parseFloat(value) || 0;
-            
-            // Recalculate amounts
+
             const total = parseFloat(document.getElementById('totalAmount').value) || 0;
             for (let i = 0; i < milestonePercents.length; i++) {
                 const amount = (total * milestonePercents[i] / 100);
                 const el = document.getElementById(`msAmt${i}`);
-                if (el) el.textContent = `$${amount.toFixed(2)}`;
+                if (el) {
+                    el.textContent = `$${amount.toFixed(2)}`;
+                }
             }
-            
+
             updateTotalPercentBadge();
         }
 
@@ -543,20 +1118,20 @@
             const msPct = milestonePercents.reduce((s, p) => s + p, 0);
             const sum = advPct + msPct;
             const badge = document.getElementById('totalPercentBadge');
-            
+
             if (Math.abs(sum - 100) < 0.5) {
-                badge.textContent = `Total: ${sum.toFixed(1)}% ✓`;
-                badge.className = 'text-xs font-medium px-2 py-1 rounded-lg bg-emerald-100 text-emerald-700';
+                badge.textContent = `Total: ${sum.toFixed(1)}%`;
+                badge.style.background = '#dcfce7';
+                badge.style.color = '#166534';
             } else {
                 badge.textContent = `Total: ${sum.toFixed(1)}% (must be 100%)`;
-                badge.className = 'text-xs font-medium px-2 py-1 rounded-lg bg-red-100 text-red-700';
+                badge.style.background = '#fee2e2';
+                badge.style.color = '#991b1b';
             }
         }
 
-        // Listeners for live recalculation
         document.getElementById('totalAmount').addEventListener('input', renderMilestones);
         document.getElementById('advancePercent').addEventListener('input', () => {
-            // reset milestones to redistribute evenly
             milestonePercents = [];
             renderMilestones();
         });
@@ -565,29 +1140,29 @@
             renderMilestones();
         });
 
-        // ==================== PAYMENT TERMS EXAMPLE ====================
         function updateDueDateExample() {
             const milestoneDays = parseInt(document.getElementById('milestoneDueDate').value) || 15;
             const exampleDate = new Date();
             exampleDate.setDate(15);
             exampleDate.setDate(exampleDate.getDate() + milestoneDays);
             const d = exampleDate.getDate();
-            const suffix = ['st','nd','rd'][((d - 1) % 10) % 3] || 'th';
+            const suffix = ['st', 'nd', 'rd'][((d - 1) % 10) % 3] || 'th';
             document.getElementById('dueDateExample').textContent = d + suffix;
         }
-        document.getElementById('milestoneDueDate')?.addEventListener('input', updateDueDateExample);
-        document.getElementById('milestoneDueDate')?.addEventListener('change', updateDueDateExample);
+
+        document.getElementById('milestoneDueDate').addEventListener('input', updateDueDateExample);
+        document.getElementById('milestoneDueDate').addEventListener('change', updateDueDateExample);
         updateDueDateExample();
 
-        // ==================== CREATE / UPDATE PROJECT ====================
         async function createProject() {
-            if (!validateStep(3)) return;
-            
+            if (!validateStep(3)) {
+                return;
+            }
+
             const submitBtn = document.getElementById('submitBtn');
             submitBtn.disabled = true;
-            submitBtn.textContent = isEditMode ? 'Updating...' : 'Creating...';
-            
-            // Build team array matching TeamMemberSchema
+            submitBtn.innerHTML = `<i class="ri-loader-4-line animate-spin"></i>${isEditMode ? 'Updating...' : 'Creating...'}`;
+
             const team = [];
             const teamRoles = [
                 { selectId: 'teamPM', role: 'Project Manager' },
@@ -597,19 +1172,19 @@
                 { selectId: 'teamQA', role: 'QA Engineer' },
                 { selectId: 'teamDevOps', role: 'DevOps' }
             ];
-            
+
             teamRoles.forEach(({ selectId, role }) => {
                 const select = document.getElementById(selectId);
                 if (select.value) {
                     const selectedOption = select.options[select.selectedIndex];
                     team.push({
-                        role: role,
+                        role,
                         user: select.value,
                         name: selectedOption.getAttribute('data-name') || selectedOption.textContent
                     });
                 }
             });
-            
+
             const clientEmail = document.getElementById('clientEmail').value.trim();
             const projectData = {
                 name: document.getElementById('projectName').value.trim(),
@@ -620,30 +1195,26 @@
                 dueDate: document.getElementById('dueDate').value || undefined,
                 startDate: document.getElementById('startDate').value || undefined,
                 description: document.getElementById('projectDescription').value.trim(),
-                team: team,
+                team,
                 totalAmount: parseFloat(document.getElementById('totalAmount').value) || 0,
                 advancePercent: parseFloat(document.getElementById('advancePercent').value) || 0,
                 milestones: parseInt(document.getElementById('milestoneCount').value) || 3,
                 advanceDueDate: parseInt(document.getElementById('advanceDueDate').value) || 1,
                 milestoneDueDate: parseInt(document.getElementById('milestoneDueDate').value) || 15
             };
-            
+
             try {
                 let result;
                 if (isEditMode) {
                     result = await api.updateProject(editProjectId, projectData);
-                } else if (isLeadConversion) {
-                    // For lead conversion: create project first
-                    result = await api.createProject(projectData);
                 } else {
                     result = await api.createProject(projectData);
                 }
-                
+
                 if (result.success) {
                     if (isEditMode) {
                         window.location.href = `/project-detail?id=${editProjectId}`;
                     } else if (isLeadConversion) {
-                        // Lead conversion: mark lead as converted
                         const projectId = result.data?._id || result.data?.id;
                         try {
                             const token = localStorage.getItem('token');
@@ -658,7 +1229,7 @@
                         } catch (conversionErr) {
                             console.error('Error marking lead as converted:', conversionErr);
                         }
-                        
+
                         if (projectId) {
                             window.location.href = `/project-detail?id=${projectId}`;
                         } else {
@@ -675,22 +1246,23 @@
                 } else {
                     showError(result.error || (isEditMode ? 'Failed to update project' : 'Failed to create project'));
                     submitBtn.disabled = false;
-                    submitBtn.textContent = isEditMode ? 'Update Project ✓' : 'Create Project ✓';
+                    submitBtn.innerHTML = `<i class="ri-check-line"></i>${isEditMode ? 'Update Project' : 'Create Project'}`;
                 }
             } catch (error) {
                 showError('Connection failed. Please try again.');
                 submitBtn.disabled = false;
-                submitBtn.textContent = isEditMode ? 'Update Project ✓' : 'Create Project ✓';
+                submitBtn.innerHTML = `<i class="ri-check-line"></i>${isEditMode ? 'Update Project' : 'Create Project'}`;
             }
         }
 
-        // ==================== UTILITY ====================
         function showError(message) {
             const errorDiv = document.getElementById('errorMessage');
             errorDiv.textContent = message;
-            errorDiv.classList.remove('hidden');
+            errorDiv.style.display = 'block';
             window.scrollTo({ top: 0, behavior: 'smooth' });
-            setTimeout(() => errorDiv.classList.add('hidden'), 5000);
+            setTimeout(() => {
+                errorDiv.style.display = 'none';
+            }, 5000);
         }
 
         function logout() {
@@ -704,44 +1276,41 @@
                 window.location.href = '/login';
                 return;
             }
-            
+
             const user = api.getUser();
             if (!user || !user.name) {
                 window.location.href = '/login';
                 return;
             }
-            
+
             if (user.role !== 'admin') {
                 window.location.href = '/my-work';
                 return;
             }
-            
+
             document.getElementById('userName').textContent = user.name;
             document.getElementById('userInitials').textContent = user.name.split(' ').map(n => n[0]).join('').substring(0, 2);
-            
+
             if (user.role !== 'admin') {
                 document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'none');
             }
-            
+
             updateStepper();
             await loadUsers();
-            
+
             if (isEditMode) {
-                // Edit mode: update page title and load project data
                 document.title = 'Edit Project | Project Control System';
                 document.getElementById('pageTitle').textContent = 'Edit Project';
-                document.getElementById('pageSubtitle').textContent = 'Update project details';
-                document.getElementById('submitBtn').textContent = 'Update Project \u2713';
+                document.getElementById('pageSubtitle').textContent = 'Update project details with the same workflow.';
+                document.getElementById('submitBtn').innerHTML = '<i class="ri-check-line"></i>Update Project';
                 document.getElementById('cancelBtn').href = '/project-detail?id=' + editProjectId;
                 await loadProjectForEdit();
             } else if (isLeadConversion) {
-                // Lead conversion mode: update page title and load lead data
                 document.title = 'Convert Lead to Project | Project Control System';
                 document.getElementById('pageTitle').textContent = 'Convert Lead to Project';
-                document.getElementById('pageSubtitle').textContent = 'Create a new project from a lead';
+                document.getElementById('pageSubtitle').textContent = 'Pre-filled project setup from your selected lead.';
                 await loadLeadForConversion();
             } else {
-                // Create mode: set default dates
                 const today = new Date().toISOString().split('T')[0];
                 document.getElementById('startDate').value = today;
                 const threeMonths = new Date();
@@ -750,7 +1319,6 @@
             }
         }
 
-        // ==================== LOAD PROJECT FOR EDIT ====================
         async function loadProjectForEdit() {
             try {
                 const result = await api.getProject(editProjectId);
@@ -760,53 +1328,63 @@
                 }
                 const p = result.data;
 
-                // Step 1: Basic Info
                 document.getElementById('projectName').value = p.name || '';
                 document.getElementById('projectDescription').value = p.description || '';
                 document.getElementById('clientName').value = p.clientDetails?.name || p.client || '';
                 document.getElementById('clientEmail').value = p.clientDetails?.email || p.clientAccess?.clientEmail || '';
                 document.getElementById('projectType').value = p.type || '';
-                
-                // Priority radio
-                const priorityRadio = document.querySelector(`input[name="priority"][value="${p.priority || 'medium'}"]`);
-                if (priorityRadio) priorityRadio.checked = true;
-                
-                // Dates
-                if (p.startDate) document.getElementById('startDate').value = new Date(p.startDate).toISOString().split('T')[0];
-                if (p.dueDate) document.getElementById('dueDate').value = new Date(p.dueDate).toISOString().split('T')[0];
 
-                // Step 2: Team
+                const priorityRadio = document.querySelector(`input[name="priority"][value="${p.priority || 'medium'}"]`);
+                if (priorityRadio) {
+                    priorityRadio.checked = true;
+                }
+
+                if (p.startDate) {
+                    document.getElementById('startDate').value = new Date(p.startDate).toISOString().split('T')[0];
+                }
+                if (p.dueDate) {
+                    document.getElementById('dueDate').value = new Date(p.dueDate).toISOString().split('T')[0];
+                }
+
                 const teamMap = {};
                 (p.team || []).forEach(t => {
                     const userId = t.user?._id || t.user;
-                    if (t.role === 'Project Manager') teamMap['teamPM'] = userId;
-                    else if (t.role === 'Designer') teamMap['teamDesigner'] = userId;
-                    else if (t.role === 'Frontend Dev') teamMap['teamFrontend'] = userId;
-                    else if (t.role === 'Backend Dev') teamMap['teamBackend'] = userId;
-                    else if (t.role === 'QA Engineer') teamMap['teamQA'] = userId;
-                    else if (t.role === 'DevOps') teamMap['teamDevOps'] = userId;
-                });
-                Object.keys(teamMap).forEach(selectId => {
-                    const select = document.getElementById(selectId);
-                    if (select) select.value = teamMap[selectId];
+                    if (t.role === 'Project Manager') {
+                        teamMap['teamPM'] = userId;
+                    } else if (t.role === 'Designer') {
+                        teamMap['teamDesigner'] = userId;
+                    } else if (t.role === 'Frontend Dev') {
+                        teamMap['teamFrontend'] = userId;
+                    } else if (t.role === 'Backend Dev') {
+                        teamMap['teamBackend'] = userId;
+                    } else if (t.role === 'QA Engineer') {
+                        teamMap['teamQA'] = userId;
+                    } else if (t.role === 'DevOps') {
+                        teamMap['teamDevOps'] = userId;
+                    }
                 });
 
-                // Step 3: Payment
+                Object.keys(teamMap).forEach(selectId => {
+                    const select = document.getElementById(selectId);
+                    if (select) {
+                        select.value = teamMap[selectId];
+                    }
+                });
+
                 document.getElementById('totalAmount').value = p.totalAmount || 0;
                 document.getElementById('advancePercent').value = p.advancePercent || 0;
-                
-                // Milestone count
                 const msCount = p.milestones || 3;
                 document.getElementById('milestoneCount').value = msCount;
-                
-                // Payment terms
-                if (p.advanceDueDate) document.getElementById('advanceDueDate').value = p.advanceDueDate;
-                if (p.milestoneDueDate) document.getElementById('milestoneDueDate').value = p.milestoneDueDate;
-                
-                // Reset milestone percents so renderMilestones recalculates
+
+                if (p.advanceDueDate) {
+                    document.getElementById('advanceDueDate').value = p.advanceDueDate;
+                }
+                if (p.milestoneDueDate) {
+                    document.getElementById('milestoneDueDate').value = p.milestoneDueDate;
+                }
+
                 milestonePercents = [];
                 renderMilestones();
-                
             } catch (err) {
                 console.error('Error loading project for edit:', err);
                 showError('Failed to load project data');

@@ -5,6 +5,7 @@ const router = express.Router();
 const {
     getUsers,
     getUser,
+    getUserDetail,
     createUser,
     updateUser,
     deleteUser,
@@ -27,18 +28,19 @@ const createUserValidation = [
 // Apply protect middleware to all routes
 router.use(protect);
 
-// Admin only routes
+// Admin/Subadmin routes
 router.route('/')
-    .get(adminOnly, getUsers)
-    .post(adminOnly, createUserValidation, handleValidation, createUser);
+    .get(adminSubadminOnly, getUsers)
+    .post(adminSubadminOnly, createUserValidation, handleValidation, createUser);
 
 router.get('/stats', adminOnly, getUserStats);
 router.get('/developers', adminSubadminOnly, getDevelopers);
 router.get('/role/:role', adminOnly, getUsersByRole);
+router.get('/:id/detail', adminSubadminOnly, getUserDetail);
 
 router.route('/:id')
     .get(adminOnly, getUser)
-    .put(adminOnly, updateUser)
-    .delete(adminOnly, deleteUser);
+    .put(adminSubadminOnly, updateUser)
+    .delete(adminSubadminOnly, deleteUser);
 
 module.exports = router;

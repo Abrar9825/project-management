@@ -6,22 +6,30 @@
     <title>Project Detail | Project Control System</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="/css/design-system.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
+        * { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+        body { background: #fafafa; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
         .stage-card.expanded .stage-content { max-height: 2000px; }
         .stage-card .stage-content { max-height: 0; overflow: hidden; transition: max-height 0.4s ease-out; }
         .stage-card.expanded .chevron { transform: rotate(180deg); }
         .chevron { transition: transform 0.3s ease; }
 
-        .tab-btn { transition: all 0.3s ease; border-bottom: 3px solid transparent; }
-        .tab-btn.active { color: #0d9488; border-bottom-color: #0d9488; background: #f0fdfa; }
+        .tab-btn { transition: all 0.25s ease; border-bottom: 3px solid transparent; }
+        .tab-btn.active { color: #0f172a; border-bottom-color: #0f172a; background: #f8fafc; }
         .tab-content { display: none; animation: fadeIn 0.3s ease; }
         .tab-content.active { display: block; }
+        .sticky-header {
+            background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.04);
+        }
         @media (max-width: 768px) {
             .sticky-header { position: relative !important; top: 0 !important; }
         }
     </style>
 </head>
-<body class="bg-gray-50 min-h-screen">
+<body class="min-h-screen">
 
     <%- include('partials/nav', { activePage: 'projects' }) %>
 
@@ -54,8 +62,8 @@
                     <!-- Divider -->
                     <span class="w-px h-5 bg-gray-200 admin-only mx-0.5"></span>
                     <!-- Manage actions -->
-                    <a id="editProjectBtn" href="#" onclick="editProject()" class="ds-btn ds-btn-xs ds-btn-outline admin-only" title="Edit Project"><svg class="ds-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg><span class="hidden sm:inline ml-1">Edit</span></a>
-                    <button onclick="confirmDeleteProject()" class="ds-btn ds-btn-xs ds-btn-danger admin-only" title="Delete Project"><svg class="ds-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg><span class="hidden sm:inline ml-1">Delete</span></button>
+                    <button id="editProjectBtn" type="button" onclick="editProject()" class="ds-action-edit admin-only" title="Edit Project"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg></button>
+                    <button type="button" onclick="confirmDeleteProject()" class="ds-action-delete admin-only" title="Delete Project"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>
                 </div>
             </div>
         </div>
@@ -1098,11 +1106,11 @@
                     }
                 }
 
-                var adminBtns = '<div class="flex flex-wrap gap-2 mt-1 admin-only">' +
-                    (!isReceived ? '<button onclick="markPaymentReceived(\'' + id + '\')" class="text-xs text-teal-600 hover:underline font-medium">Mark Received</button>' : '') +
-                    '<button onclick="editClientPaymentRow(\'' + id + '\')" class="text-xs text-blue-500 hover:underline font-medium">Edit</button>' +
-                    '<button onclick="deleteClientPayment(\'' + id + '\')" class="text-xs text-red-400 hover:underline font-medium">Delete</button>' +
-                    (!isReceived ? '<button onclick="sendOverdueNotice(\'' + id + '\')" class="text-xs text-orange-500 hover:underline font-medium">&#128231; Send Overdue Notice</button>' : '') +
+                var adminBtns = '<div class="flex flex-wrap items-center gap-1.5 mt-1 admin-only">' +
+                    (!isReceived ? '<button type="button" onclick="markPaymentReceived(\'' + id + '\')" class="ds-btn ds-btn-xs ds-btn-success">Mark Received</button>' : '') +
+                    '<button type="button" onclick="editClientPaymentRow(\'' + id + '\')" class="ds-action-edit" title="Edit Payment"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg></button>' +
+                    '<button type="button" onclick="deleteClientPayment(\'' + id + '\')" class="ds-action-delete" title="Delete Payment"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>' +
+                    (!isReceived ? '<button type="button" onclick="sendOverdueNotice(\'' + id + '\')" class="ds-btn ds-btn-xs ds-btn-warning">&#128231; Notice</button>' : '') +
                     '</div>';
 
                 return '<div id="cpRow-' + id + '" class="flex items-center justify-between p-2.5 rounded-lg ' + border + '">' +
@@ -1328,9 +1336,9 @@
                             '<div class="text-right">' +
                                 '<p class="text-base font-bold ' + c.amount + '">₹' + (p.amount || 0).toLocaleString() + '</p>' +
                                 '<p class="text-xs text-gray-400">' + (p.date ? new Date(p.date).toLocaleDateString() : '') + '</p>' +
-                                '<div class="flex gap-2 mt-1 justify-end admin-only">' +
-                                    '<button onclick="editDevPaymentRow(\'' + id + '\')" class="text-xs text-blue-500 hover:underline font-medium">Edit</button>' +
-                                    '<button onclick="deleteDevPaymentRow(\'' + id + '\')" class="text-xs text-red-400 hover:underline font-medium">Delete</button>' +
+                                '<div class="flex items-center gap-1 mt-1 justify-end admin-only">' +
+                                    '<button type="button" onclick="editDevPaymentRow(\'' + id + '\')" class="ds-action-edit" title="Edit Payment"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg></button>' +
+                                    '<button type="button" onclick="deleteDevPaymentRow(\'' + id + '\')" class="ds-action-delete" title="Delete Payment"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>' +
                                 '</div>' +
                             '</div>' +
                         '</div>' +
@@ -2663,8 +2671,8 @@
                             '<div class="flex items-center gap-1.5 mt-2">' +
                                 (m.meetingLink ? '<a href="' + m.meetingLink + '" target="_blank" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700 transition-colors"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg> Join</a>' : '') +
                                 (m.meetingLink ? '<button onclick="copyMeetingLink(\'' + m.meetingLink + '\')" class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-gray-100 text-gray-700 rounded-lg text-xs font-medium hover:bg-gray-200 transition-colors"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg> Copy</button>' : '') +
-                                '<button onclick="editMeeting(\'' + m._id + '\',\'' + (m.title || '').replace(/'/g, "\\'") + '\',\'' + (m.type || 'google-meet') + '\',\'' + (m.meetingLink || '').replace(/'/g, "\\'") + '\',\'' + (m.scheduledAt || '') + '\',' + (m.duration || 30) + ',\'' + (m.stage || '').replace(/'/g, "\\'") + '\',\'' + (m.agenda || '').replace(/'/g, "\\'") + '\')" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-teal-600 hover:bg-teal-50 rounded-lg text-xs font-medium transition-colors admin-only"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg> Edit</button>' +
-                                '<button onclick="deleteMeeting(\'' + m._id + '\')" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-red-500 hover:bg-red-50 rounded-lg text-xs font-medium transition-colors admin-only"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg> Del</button>' +
+                                '<button type="button" onclick="editMeeting(\'' + m._id + '\',\'' + (m.title || '').replace(/'/g, "\\'") + '\',\'' + (m.type || 'google-meet') + '\',\'' + (m.meetingLink || '').replace(/'/g, "\\'") + '\',\'' + (m.scheduledAt || '') + '\',' + (m.duration || 30) + ',\'' + (m.stage || '').replace(/'/g, "\\'") + '\',\'' + (m.agenda || '').replace(/'/g, "\\'") + '\')" class="ds-action-edit admin-only" title="Edit Meeting"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg></button>' +
+                                '<button type="button" onclick="deleteMeeting(\'' + m._id + '\')" class="ds-action-delete admin-only" title="Delete Meeting"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>' +
                             '</div>' +
                         '</div>' +
                     '</div>';

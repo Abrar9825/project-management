@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { protect } = require('../middleware/auth.middleware');
+const { protect, adminSubadminOnly } = require('../middleware/auth.middleware');
 const {
     createLead,
     getLeads,
@@ -15,17 +15,18 @@ const {
 
 // Protect all routes
 router.use(protect);
+router.use(adminSubadminOnly);
 
 // ======================== LEAD CRUD ROUTES ========================
 
 // @route   POST /api/leads
 // @desc    Create new lead (with optional file upload)
-// @access  Private/Admin
+// @access  Private/Admin/SubAdmin
 router.post('/', uploadMiddleware, createLead);
 
 // @route   GET /api/leads
 // @desc    Get all leads with filtering
-// @access  Private/Admin
+// @access  Private/Admin/SubAdmin
 router.get('/', getLeads);
 
 // @route   GET /api/leads/:id
@@ -35,12 +36,12 @@ router.get('/:id', getLead);
 
 // @route   PUT /api/leads/:id
 // @desc    Update lead
-// @access  Private/Admin
+// @access  Private/Admin/SubAdmin
 router.put('/:id', updateLead);
 
 // @route   DELETE /api/leads/:id
 // @desc    Delete lead
-// @access  Private/Admin
+// @access  Private/Admin/SubAdmin
 router.delete('/:id', deleteLead);
 
 // ======================== DOCUMENT ROUTES ========================
@@ -52,14 +53,14 @@ router.post('/:id/upload', uploadMiddleware, uploadDocument);
 
 // @route   DELETE /api/leads/:id/documents/:docId
 // @desc    Delete document from lead
-// @access  Private/Admin
+// @access  Private/Admin/SubAdmin
 router.delete('/:id/documents/:docId', deleteDocument);
 
 // ======================== CONVERSION ROUTES ========================
 
 // @route   POST /api/leads/:id/convert-to-project
 // @desc    Convert lead to project
-// @access  Private/Admin
+// @access  Private/Admin/SubAdmin
 router.post('/:id/convert-to-project', convertToProject);
 
 module.exports = router;

@@ -50,11 +50,37 @@ const upload = multer({
 
 exports.uploadMiddleware = upload.array('documents', 10); // Max 10 files
 
+const isAdminUser = (user) => user && user.role === 'admin';
+
+const canAccessLead = (user, lead) => {
+    if (!user || !lead) {
+        return false;
+    }
+
+    if (isAdminUser(user)) {
+        return true;
+    }
+
+    if (user.role === 'subadmin') {
+        return String(lead.createdBy) === String(user.id);
+    }
+
+    return false;
+};
+
+const applyLeadVisibilityQuery = (user, query = {}) => {
+    if (user && user.role === 'subadmin') {
+        query.createdBy = user.id;
+    }
+
+    return query;
+};
+
 // ======================== CONTROLLER FUNCTIONS ========================
 
 // @desc    Create a new lead
 // @route   POST /api/leads
-// @access  Private/Admin
+// @access  Private/Admin/SubAdmin
 exports.createLead = async (req, res) => {
     try {
         const { firstName, lastName, company, email, phone, description, projectType, budget, leadSource } = req.body;
@@ -118,7 +144,7 @@ exports.createLead = async (req, res) => {
 
 // @desc    Get all leads
 // @route   GET /api/leads
-// @access  Private/Admin
+// @access  Private/Admin/SubAdmin
 exports.getLeads = async (req, res) => {
     try {
         let query = {};
@@ -144,6 +170,8 @@ exports.getLeads = async (req, res) => {
             query.convertedToProjectId = null;
         }
 
+        query = applyLeadVisibilityQuery(req.user, query);
+
         const leads = await Lead.find(query)
             .populate('createdBy', 'name email')
             .populate('assignedTo', 'name email')
@@ -167,10 +195,7 @@ exports.getLeads = async (req, res) => {
 // @access  Private
 exports.getLead = async (req, res) => {
     try {
-        const lead = await Lead.findById(req.params.id)
-            .populate('createdBy', 'name email')
-            .populate('assignedTo', 'name email')
-            .populate('convertedToProjectId', 'name');
+        let lead = await Lead.findById(req.params.id);
 
         if (!lead) {
             return res.status(404).json({
@@ -178,6 +203,17 @@ exports.getLead = async (req, res) => {
                 error: 'Lead not found'
             });
         }
+
+        if (!canAccessLead(req.user, lead)) {
+            return res.status(403).json({
+                success: false,
+                error: 'Not authorized to access this lead'
+            });
+        }
+
+        lead = await lead.populate('createdBy', 'name email');
+        lead = await lead.populate('assignedTo', 'name email');
+        lead = await lead.populate('convertedToProjectId', 'name');
 
         res.status(200).json({
             success: true,
@@ -193,7 +229,7 @@ exports.getLead = async (req, res) => {
 
 // @desc    Update lead
 // @route   PUT /api/leads/:id
-// @access  Private/Admin
+// @access  Private/Admin/SubAdmin
 exports.updateLead = async (req, res) => {
     try {
         const { firstName, lastName, company, email, phone, description, projectType, budget, status, assignedTo } = req.body;
@@ -204,6 +240,13 @@ exports.updateLead = async (req, res) => {
             return res.status(404).json({
                 success: false,
                 error: 'Lead not found'
+            });
+        }
+
+        if (!canAccessLead(req.user, lead)) {
+            return res.status(403).json({
+                success: false,
+                error: 'Not authorized to update this lead'
             });
         }
 
@@ -256,10 +299,10 @@ exports.updateLead = async (req, res) => {
 
 // @desc    Delete lead
 // @route   DELETE /api/leads/:id
-// @access  Private/Admin
+// @access  Private/Admin/SubAdmin
 exports.deleteLead = async (req, res) => {
     try {
-        const lead = await Lead.findByIdAndDelete(req.params.id);
+        const lead = await Lead.findById(req.params.id);
 
         if (!lead) {
             return res.status(404).json({
@@ -267,6 +310,15 @@ exports.deleteLead = async (req, res) => {
                 error: 'Lead not found'
             });
         }
+
+        if (!canAccessLead(req.user, lead)) {
+            return res.status(403).json({
+                success: false,
+                error: 'Not authorized to delete this lead'
+            });
+        }
+
+        await lead.deleteOne();
 
         // Delete attached files
         if (lead.attachments && lead.attachments.length > 0) {
@@ -313,6 +365,13 @@ exports.uploadDocument = async (req, res) => {
             });
         }
 
+        if (!canAccessLead(req.user, lead)) {
+            return res.status(403).json({
+                success: false,
+                error: 'Not authorized to upload documents for this lead'
+            });
+        }
+
         if (!req.files || req.files.length === 0) {
             return res.status(400).json({
                 success: false,
@@ -348,7 +407,7 @@ exports.uploadDocument = async (req, res) => {
 
 // @desc    Delete document from lead
 // @route   DELETE /api/leads/:id/documents/:docId
-// @access  Private/Admin
+// @access  Private/Admin/SubAdmin
 exports.deleteDocument = async (req, res) => {
     try {
         const lead = await Lead.findById(req.params.id);
@@ -357,6 +416,13 @@ exports.deleteDocument = async (req, res) => {
             return res.status(404).json({
                 success: false,
                 error: 'Lead not found'
+            });
+        }
+
+        if (!canAccessLead(req.user, lead)) {
+            return res.status(403).json({
+                success: false,
+                error: 'Not authorized to delete documents from this lead'
             });
         }
 
@@ -394,7 +460,7 @@ exports.deleteDocument = async (req, res) => {
 
 // @desc    Convert lead to project
 // @route   POST /api/leads/:id/convert-to-project
-// @access  Private/Admin
+// @access  Private/Admin/SubAdmin
 exports.convertToProject = async (req, res) => {
     try {
         const lead = await Lead.findById(req.params.id);
@@ -403,6 +469,13 @@ exports.convertToProject = async (req, res) => {
             return res.status(404).json({
                 success: false,
                 error: 'Lead not found'
+            });
+        }
+
+        if (!canAccessLead(req.user, lead)) {
+            return res.status(403).json({
+                success: false,
+                error: 'Not authorized to convert this lead'
             });
         }
 
