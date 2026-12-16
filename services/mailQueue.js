@@ -4,8 +4,8 @@ const MailJob = require('../models/MailJob.model');
 const { publicOrigin } = require('../config/publicUrl');
 
 const settings = () => {
-    const user = process.env.SMTP_USER || process.env.SMTP_EMAIL || process.env.EMAIL_USER;
-    const pass = process.env.SMTP_PASSWORD || process.env.EMAIL_PASS;
+    const user = process.env.EMAIL_USER || process.env.SMTP_USER || process.env.SMTP_EMAIL;
+    const pass = process.env.EMAIL_PASS || process.env.SMTP_PASSWORD;
     return {
         user,
         pass,

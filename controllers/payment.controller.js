@@ -103,12 +103,20 @@ const updateStatus = (Model, receivedStatus) => handle(async (req, res) => {
         const record = await Model.findById(validateId(req.params.id)).session(session);
         if (!record) fail(404, 'Payment record not found');
         await readProject(record.project, session);
-        if (Object.keys(req.body).some(field => !['status', 'date', 'note'].includes(field))) fail(400, 'Financial amounts and record ownership are immutable');
+        const allowedFields = ['status', 'date', 'note', ...(Model === ClientPayment ? ['dueDate'] : [])];
+        if (Object.keys(req.body).some(field => !allowedFields.includes(field))) fail(400, 'Financial amounts and record ownership are immutable');
         if (!['pending', receivedStatus, 'cancelled'].includes(req.body.status)) fail(400, 'Select a valid payment status');
         if (!String(req.body.note || '').trim()) fail(400, 'A reason or payment reference is required');
         if (record.status === 'cancelled') fail(409, 'Cancelled records cannot be changed; create a new corrective record');
         if (record.status === receivedStatus && req.body.status === 'pending') fail(409, 'A confirmed payment cannot be silently reset to pending; cancel it with a reason');
         const before = record.toObject();
+        if (Object.prototype.hasOwnProperty.call(req.body, 'dueDate')) {
+            if (record.status !== 'pending') fail(409, 'Only an unpaid milestone can have its due date corrected');
+            const value = String(req.body.dueDate);
+            const dueDate = new Date(value + 'T00:00:00.000Z');
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(dueDate.getTime()) || dueDate.toISOString().slice(0, 10) !== value) fail(400, 'Enter a valid milestone due date');
+            record.dueDate = dueDate;
+        }
         record.status = req.body.status;
         record.note = req.body.note;
         if (record.status === receivedStatus) {
@@ -116,7 +124,7 @@ const updateStatus = (Model, receivedStatus) => handle(async (req, res) => {
             if (Model === ClientPayment) record.receivedBy = req.user._id;
         }
         await record.save({ session });
-        await audit(req, record, 'payment-status-changed', before, record.note, session);
+        await audit(req, record, req.body.dueDate && before.status === record.status ? 'payment-due-date-corrected' : 'payment-status-changed', before, record.note, session);
         return record;
     });
     res.json({ success: true, data: payment });

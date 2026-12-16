@@ -48,9 +48,11 @@ app.use('/api', rateLimit({ windowMs: 15 * 60000, limit: 1500, standardHeaders: 
 app.use('/api/auth/login', rateLimit({ windowMs: 15 * 60000, limit: 20, skipSuccessfulRequests: true,
     standardHeaders: 'draft-8', legacyHeaders: false,
     message: { success: false, error: 'Too many sign-in attempts. Please try again later.' } }));
+const allowedOrigin = origin => !origin || origin === publicOrigin() || process.env.NODE_ENV === 'development' &&
+    [`http://localhost:${process.env.PORT || 5000}`, `http://127.0.0.1:${process.env.PORT || 5000}`].includes(origin);
 app.use(cors({
     origin: (origin, done) => {
-        if (!origin || origin === publicOrigin()) return done(null, true);
+        if (allowedOrigin(origin)) return done(null, true);
         const error = new Error('This origin is not allowed');
         error.statusCode = 403;
         done(error);
@@ -60,7 +62,7 @@ app.use(cors({
     allowedHeaders: ['Content-Type', 'Authorization']
 }));
 app.use((req, res, next) => {
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin && req.headers.origin !== publicOrigin()) {
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !allowedOrigin(req.headers.origin)) {
         return res.status(403).json({ success: false, error: 'Cross-origin changes are not allowed' });
     }
     next();
@@ -72,7 +74,7 @@ if (process.env.NODE_ENV === 'development') app.use(morgan('dev'));
 const routers = {
     auth: 'auth', users: 'user', projects: 'project', tasks: 'task', payments: 'payment', timelogs: 'timeLog',
     documents: 'document', tickets: 'ticket', meetings: 'meeting', feedback: 'feedback', generator: 'generator',
-    'client-tasks': 'clientTask', leads: 'lead', notifications: 'notification'
+    'client-tasks': 'clientTask', leads: 'lead', notifications: 'notification', workspace: 'workspace'
 };
 for (const [route, moduleName] of Object.entries(routers)) {
     app.use('/api/' + route, require('./routes/' + moduleName + '.routes'));
@@ -80,7 +82,7 @@ for (const [route, moduleName] of Object.entries(routers)) {
 
 app.get('/', (req, res) => res.redirect('/login'));
 const viewNames = ['login', 'forgot-password', 'reset-password', 'my-work', 'projects', 'add-project', 'project-detail', 'users', 'user-detail', 'profile',
-    'client-panel', 'documents', 'document-center', 'client-portal', 'leads', 'create-lead', 'lead-detail', 'email-delivery'];
+    'client-panel', 'documents', 'document-center', 'client-portal', 'leads', 'create-lead', 'lead-detail', 'email-delivery', 'dashboard', 'history', 'reports', 'legacy-archive'];
 for (const viewName of viewNames) app.get('/' + viewName, (req, res) => res.render('workspace', { page: viewName, timezone: process.env.APP_TIMEZONE || 'Asia/Kolkata' }));
 app.get('/create-order', (req, res) => res.redirect('/add-project'));
 app.get('/orders', (req, res) => res.redirect('/projects'));

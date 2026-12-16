@@ -35,7 +35,7 @@ exports.resetPassword = async (req, res, next) => {
         const hash = createHash('sha256').update(req.body.token).digest('hex');
         const password = await bcrypt.hash(req.body.newPassword, 10);
         const user = await User.findOneAndUpdate({ passwordResetToken: hash, passwordResetExpires: { $gt: new Date() }, isActive: true }, {
-            $set: { password }, $unset: { passwordResetToken: 1, passwordResetExpires: 1 }, $inc: { tokenVersion: 1 }
+            $set: { password, mustChangePassword: false }, $unset: { passwordResetToken: 1, passwordResetExpires: 1, temporaryPasswordExpires: 1 }, $inc: { tokenVersion: 1 }
         }, { returnDocument: 'after', runValidators: true });
         if (!user) return res.status(400).json({ success: false, error: 'This reset link is invalid or has expired. Request a new one.' });
         res.clearCookie('token', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' });
@@ -52,36 +52,7 @@ exports.resetPassword = async (req, res, next) => {
 // @desc    Register user
 // @route   POST /api/auth/register
 // @access  Public
-exports.register = async (req, res) => {
-    try {
-        const { name, email, password, role } = req.body;
-
-        // Check if user already exists
-        const existingUser = await User.findOne({ email });
-        if (existingUser) {
-            return res.status(400).json({
-                success: false,
-                error: 'User with this email already exists'
-            });
-        }
-
-        // Create user
-        const user = await User.create({
-            name,
-            email,
-            password,
-            role: role || 'developer',
-            createdBy: req.user.id
-        });
-
-        res.status(201).json({ success: true, data: user });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
-};
+exports.register = require('./user.controller').createUser;
 
 // @desc    Login user
 // @route   POST /api/auth/login
@@ -99,7 +70,7 @@ exports.login = async (req, res) => {
         }
 
         // Check for user
-        const user = await User.findOne({ email: String(email).trim().toLowerCase() }).select('+password +tokenVersion');
+        const user = await User.findOne({ email: String(email).trim().toLowerCase() }).select('+password +tokenVersion +temporaryPasswordExpires');
 
         if (!user) {
             return res.status(401).json({
@@ -124,6 +95,10 @@ exports.login = async (req, res) => {
                 success: false,
                 error: 'Your account has been deactivated'
             });
+        }
+
+        if (user.mustChangePassword && user.temporaryPasswordExpires && user.temporaryPasswordExpires <= new Date()) {
+            return res.status(401).json({ success: false, error: 'Your temporary password has expired. Request a password reset to continue.' });
         }
 
         // Update last login
@@ -163,11 +138,9 @@ exports.logout = async (req, res) => {
 // @access  Private
 exports.getMe = async (req, res) => {
     try {
-        const user = await User.findById(req.user.id);
-
         res.status(200).json({
             success: true,
-            data: user
+            data: req.user
         });
     } catch (err) {
         res.status(500).json({
@@ -215,28 +188,32 @@ exports.updateDetails = async (req, res) => {
 // @desc    Update password
 // @route   PUT /api/auth/updatepassword
 // @access  Private
-exports.updatePassword = async (req, res) => {
+exports.updatePassword = async (req, res, next) => {
     try {
         const user = await User.findById(req.user.id).select('+password +tokenVersion');
 
         // Check current password
         if (!(await user.matchPassword(req.body.currentPassword))) {
-            return res.status(401).json({
+            return res.status(400).json({
                 success: false,
                 error: 'Current password is incorrect'
             });
         }
 
+        if (await user.matchPassword(req.body.newPassword)) {
+            return res.status(400).json({ success: false, error: 'Choose a password different from your current password' });
+        }
         user.password = req.body.newPassword;
+        user.mustChangePassword = false;
+        user.temporaryPasswordExpires = undefined;
+        user.passwordResetToken = undefined;
+        user.passwordResetExpires = undefined;
         user.tokenVersion = Number(user.tokenVersion || 0) + 1;
         await user.save();
 
         sendTokenResponse(user, 200, res);
     } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
+        next(err);
     }
 };
 
@@ -272,6 +249,7 @@ const sendTokenResponse = (user, statusCode, res) => {
                 name: user.name,
                 email: user.email,
                 role: user.role,
+                mustChangePassword: user.mustChangePassword,
                 initials: user.initials
             }
         });

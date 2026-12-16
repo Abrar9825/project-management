@@ -3,7 +3,7 @@ const Project = require('../models/Project.model');
 const { DeveloperPayment } = require('../models/Payment.model');
 const Task = require('../models/Task.model');
 const TimeLog = require('../models/TimeLog.model');
-const { projectScope } = require('../services/accessPolicy');
+const { projectScope, activityScope, validateId, fail } = require('../services/accessPolicy');
 
 const isAdminUser = (user) => user && user.role === 'admin';
 
@@ -99,51 +99,44 @@ exports.getUser = async (req, res) => {
 // @desc    Create user
 // @route   POST /api/users
 // @access  Private/Admin/SubAdmin
-exports.createUser = async (req, res) => {
+exports.createUser = async (req, res, next) => {
+    const session = await require('mongoose').startSession();
     try {
-        const { name, email, password, role, phone, designation, skills, hourlyRate } = req.body;
+        const { name, role, phone, designation, skills, hourlyRate } = req.body;
+        const email = String(req.body.email || '').trim().toLowerCase();
         const safeRole = role || 'developer';
         if (req.user.role !== 'admin' && (req.body.hourlyRate !== undefined || req.body.hourRate !== undefined)) {
             return res.status(403).json({ success: false, error: 'Only an admin can manage rates' });
         }
-
         if (req.user.role === 'subadmin' && safeRole !== 'developer') {
-            return res.status(403).json({
-                success: false,
-                error: 'Sub-admin can only create developer users'
-            });
+            return res.status(403).json({ success: false, error: 'Sub-admin can only create developer users' });
         }
-
-        // Check if user already exists
-        const existingUser = await User.findOne({ email });
-        if (existingUser) {
-            return res.status(400).json({
-                success: false,
-                error: 'User with this email already exists'
+        const temporaryPassword = require('crypto').randomBytes(18).toString('base64url');
+        const invitationToken = require('crypto').randomBytes(32).toString('hex');
+        const expires = new Date(Date.now() + 48 * 3600000);
+        let user;
+        await session.withTransaction(async () => {
+            [user] = await User.create([{
+                name, email, password: temporaryPassword, role: safeRole, phone, designation, skills,
+                hourRate: hourlyRate, createdBy: req.user.id, mustChangePassword: true,
+                temporaryPasswordExpires: expires,
+                passwordResetToken: require('crypto').createHash('sha256').update(invitationToken).digest('hex'),
+                passwordResetExpires: expires
+            }], { session });
+            await require('../services/emailService').sendNotificationEmail(email, name, {
+                title: 'Welcome to Kinnovance',
+                message: 'Your workspace account is ready. Set your own password using this private, single-use link within 48 hours. You must replace your temporary password before accessing any workspace data.',
+                link: require('../config/publicUrl').publicOrigin() + '/reset-password?token=' + invitationToken,
+                linkText: 'Set your password', expiresAt: expires, session
             });
-        }
-
-        const user = await User.create({
-            name,
-            email,
-            password,
-            role: safeRole,
-            phone,
-            designation,
-            skills,
-            hourRate: hourlyRate,
-            createdBy: req.user.id
         });
-
-        res.status(201).json({
-            success: true,
-            data: user
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
+        res.status(201).json({ success: true, data: user, onboarding: {
+            temporaryPassword, expiresAt: expires, notification: 'queued', mustChangePassword: true
+        } });
+    } catch (error) {
+        next(error);
+    } finally {
+        await session.endSession();
     }
 };
 
@@ -342,202 +335,74 @@ exports.getUserStats = async (req, res) => {
 // @desc    Get detailed user profile
 // @route   GET /api/users/:id/detail
 // @access  Private/Admin/SubAdmin
-exports.getUserDetail = async (req, res) => {
+exports.getUserDetail = async (req, res, next) => {
     try {
-        const user = await User.findById(req.params.id)
-            .populate('createdBy', 'name email role');
-
-        if (!user) {
-            return res.status(404).json({
-                success: false,
-                error: 'User not found'
-            });
+        const user = await User.findById(req.params.id).populate('createdBy', 'name');
+        if (!user) return res.status(404).json({ success: false, error: 'User not found' });
+        const self = String(req.user._id) === String(user._id);
+        if (!self && !canSubadminAccessUser(req.user, user)) {
+            return res.status(403).json({ success: false, error: 'Not authorized to access this user detail' });
         }
-
-        if (!canSubadminAccessUser(req.user, user)) {
-            return res.status(403).json({
-                success: false,
-                error: 'Not authorized to access this user detail'
-            });
-        }
-
-        const userId = user._id;
-        const userIdStr = String(userId);
-
-        const projectDocs = await Project.find({ $and: [{ 'team.user': userId }, projectScope(req.user)] })
-            .select('name client type status progress currentStage dueDate team createdAt')
-            .sort({ createdAt: -1 })
-            .lean();
-
-        const projectCount = projectDocs.length;
-
-        const payloadUser = {
-            _id: user._id,
-            name: user.name,
-            email: user.email,
-            role: user.role,
-            phone: user.phone,
-            designation: user.designation,
-            skills: user.skills,
-            isActive: user.isActive,
-            hourlyRate: user.hourlyRate || 0,
-            createdAt: user.createdAt,
-            projectCount,
-            createdBy: user.createdBy ? {
-                _id: user.createdBy._id,
-                name: user.createdBy.name,
-                email: user.createdBy.email,
-                role: user.createdBy.role
-            } : null
-        };
-
-        const viewerUserId = String(req.user.id);
-        const targetCreatorId = payloadUser.createdBy ? String(payloadUser.createdBy._id) : '';
-        const canManageTarget = isAdminUser(req.user) || (req.user.role === 'subadmin' && targetCreatorId && targetCreatorId === viewerUserId);
-
-        const permissions = {
-            canCreate: ['admin', 'subadmin'].includes(req.user.role),
-            canEdit: canManageTarget,
-            canDelete: canManageTarget && String(user._id) !== viewerUserId
-        };
-
-        // Subadmin gets only normal/basic info for users they created.
-        if (!isAdminUser(req.user)) {
-            const visibleProjectIds = projectDocs.map(project => project._id);
-            const [tasksCompleted, timeStats] = await Promise.all([
-                Task.countDocuments({ project: { $in: visibleProjectIds }, assignee: userId, status: 'completed' }),
-                TimeLog.aggregate([{ $match: { project: { $in: visibleProjectIds }, user: userId } },
-                    { $group: { _id: null, duration: { $sum: '$duration' } } }])
-            ]);
-            return res.status(200).json({
-                success: true,
-                data: {
-                    visibility: 'limited',
-                    user: payloadUser,
-                    permissions,
-                    stats: {
-                        projectCount,
-                        paymentsCount: 0,
-                        totalPaid: 0,
-                        tasksCompleted,
-                        totalHoursSeconds: timeStats[0]?.duration || 0
-                    },
-                    projects: projectDocs,
-                    payments: [],
-                    paymentBreakdown: [],
-                    timeline: []
-                }
-            });
-        }
-
-        const [payments, tasks, timeLogs] = await Promise.all([
-            DeveloperPayment.find({ developer: userId })
-                .sort({ date: -1, createdAt: -1 })
-                .lean(),
-            Task.find({ assignee: userId })
-                .select('title status projectName priority startedAt completedAt createdAt updatedAt')
-                .sort({ updatedAt: -1 })
-                .lean(),
-            TimeLog.find({ user: userId })
-                .select('duration date projectName taskName createdAt')
-                .sort({ date: -1, createdAt: -1 })
-                .lean()
+        const admin = isAdminUser(req.user);
+        const projects = await Project.find({ $and: [
+            projectScope(req.user),
+            { $or: [{ 'team.user': user._id }, { createdBy: user._id }, { 'clientAccess.users': user._id }] }
+        ] }).select('name client type mode progress currentStage dueDate team createdAt isActive').sort({ createdAt: -1 }).lean();
+        const projectFilter = req.query.project ? validateId(req.query.project) : null;
+        const visibleProjects = projectFilter ? projects.filter(project => String(project._id) === projectFilter) : projects;
+        if (projectFilter && !visibleProjects.length) fail(403, 'This person has no visible connection to that project');
+        const projectIds = visibleProjects.map(project => project._id);
+        const scope = { project: { $in: projectIds } };
+        const taskScope = { ...scope, assignee: user._id, isActive: { $ne: false } };
+        const timelinePage = Math.max(1, Number.parseInt(req.query.timelinePage, 10) || 1);
+        const timelineQuery = { ...scope, user: user._id, ...activityScope(req.user), $nor: [{ action: /\[AUTO SCHEDULER\]/ }] };
+        const { Activity } = require('../models/Activity.model');
+        const workPage = Math.max(1, Number.parseInt(req.query.workPage, 10) || 1);
+        const createdPage = Math.max(1, Number.parseInt(req.query.createdPage, 10) || 1);
+        const workScope = { ...scope, $or: [{ assignee: user._id }, { createdBy: user._id }] };
+        const [tasksCompleted, tasksAssigned, timeStats, payments, timeline, timelineTotal, createdTasks, workTasks, workTotal, workLogs, createdTotal] = await Promise.all([
+            Task.countDocuments({ ...taskScope, status: 'completed' }),
+            Task.countDocuments(taskScope),
+            TimeLog.aggregate([{ $match: { ...scope, user: user._id } }, { $group: { _id: null, duration: { $sum: '$duration' } } }]),
+            admin ? DeveloperPayment.find({ ...scope, developer: user._id }).sort({ date: -1, _id: -1 }).lean() : [],
+            Activity.find(timelineQuery).populate('project', 'name').sort({ createdAt: -1, _id: -1 }).skip((timelinePage - 1) * 50).limit(50).lean(),
+            Activity.countDocuments(timelineQuery),
+            Task.find({ ...scope, createdBy: user._id }).populate('project', 'name').select('title project projectName status assigneeName createdAt isActive').sort({ createdAt: -1, _id: -1 }).skip((createdPage - 1) * 25).limit(25).lean(),
+            projectFilter ? Task.find(workScope).select('title status stageName assigneeName createdAt completedAt timeSpent isActive createdBy assignee').sort({ updatedAt: -1, _id: -1 }).skip((workPage - 1) * 25).limit(25).lean() : [],
+            projectFilter ? Task.countDocuments(workScope) : 0,
+            projectFilter ? TimeLog.find({ ...scope, user: user._id }).select('description duration date taskName').sort({ date: -1 }).limit(25).lean() : [],
+            Task.countDocuments({ ...scope, createdBy: user._id })
         ]);
-
-        const totalHoursSeconds = timeLogs.reduce((sum, log) => sum + (Number(log.duration) || 0), 0);
-
-        const totalPaid = payments.filter(payment => payment.status === 'paid').reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
-        const tasksCompleted = tasks.filter(task => task.status === 'completed').length;
-
-        const paymentBreakdownMap = {};
-        payments.forEach(payment => {
-            if (payment.status !== 'paid') return;
-            const projectName = payment.projectName || 'Unknown Project';
-            if (!paymentBreakdownMap[projectName]) {
-                paymentBreakdownMap[projectName] = {
-                    projectName,
-                    totalAmount: 0,
-                    count: 0,
-                    lastPaidAt: null
-                };
-            }
-
-            paymentBreakdownMap[projectName].totalAmount += (Number(payment.amount) || 0);
-            paymentBreakdownMap[projectName].count += 1;
-
-            const paidAt = payment.date || payment.createdAt;
-            if (!paymentBreakdownMap[projectName].lastPaidAt || new Date(paidAt) > new Date(paymentBreakdownMap[projectName].lastPaidAt)) {
-                paymentBreakdownMap[projectName].lastPaidAt = paidAt;
-            }
-        });
-
-        const paymentBreakdown = Object.values(paymentBreakdownMap)
-            .sort((a, b) => b.totalAmount - a.totalAmount);
-
-        const projects = projectDocs.map(project => {
-            const member = (project.team || []).find(entry => {
-                const memberUserId = entry && entry.user && entry.user._id ? entry.user._id : entry.user;
-                return memberUserId && String(memberUserId) === userIdStr;
-            });
-
-            return {
-                _id: project._id,
-                name: project.name,
-                client: project.client,
-                type: project.type,
-                status: project.status,
-                progress: project.progress || 0,
-                currentStage: project.currentStage || '',
-                dueDate: project.dueDate || null,
-                joinedRole: member ? (member.role || member.name || '') : ''
-            };
-        });
-
-        const normalizedPayments = payments.map(payment => ({
-            _id: payment._id,
-            projectName: payment.projectName,
-            amount: Number(payment.amount) || 0,
-            date: payment.date || payment.createdAt,
-            note: payment.note || '',
-            role: payment.role || '',
-            status: payment.status || 'paid'
-        }));
-
-        // Timeline intentionally keeps payment-only events for clear payout history.
-        const timeline = normalizedPayments
-            .map(payment => ({
-                type: 'payment',
-                date: payment.date,
-                projectName: payment.projectName || 'Unknown Project',
-                amount: Number(payment.amount) || 0,
-                note: payment.note || ''
-            }))
-            .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
-
-        res.status(200).json({
-            success: true,
-            data: {
-                visibility: 'full',
-                user: payloadUser,
-                permissions,
-                stats: {
-                    projectCount,
-                    paymentsCount: normalizedPayments.length,
-                    totalPaid,
-                    tasksCompleted,
-                    totalHoursSeconds
-                },
-                projects,
-                payments: normalizedPayments,
-                paymentBreakdown,
-                timeline: timeline.slice(0, 200)
-            }
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
+        const payloadUser = {
+            _id: user._id, name: user.name, email: user.email, role: user.role,
+            phone: user.phone, designation: user.designation, skills: user.skills,
+            isActive: user.isActive, createdAt: user.createdAt, createdBy: user.createdBy,
+            ...(admin ? { hourlyRate: user.hourRate } : {})
+        };
+        const paymentBreakdown = [];
+        for (const payment of payments.filter(payment => payment.status === 'paid')) {
+            let entry = paymentBreakdown.find(entry => entry.projectName === payment.projectName);
+            if (!entry) { entry = { projectName: payment.projectName, totalAmount: 0, count: 0 }; paymentBreakdown.push(entry); }
+            entry.totalAmount += Number(payment.amount) || 0;
+            entry.count += 1;
+        }
+        res.json({ success: true, data: {
+            visibility: admin ? 'full' : 'operational',
+            user: payloadUser,
+            permissions: { canEdit: !self && (admin || String(user.createdBy?._id || '') === String(req.user._id)), self },
+            stats: {
+                projectCount: visibleProjects.length, tasksCompleted, tasksAssigned,
+                totalHoursSeconds: timeStats[0]?.duration || 0,
+                ...(admin ? { totalPaid: payments.filter(payment => payment.status === 'paid').reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0), paymentsCount: payments.length } : {})
+            },
+            projects: visibleProjects.map(project => ({ ...project, team: undefined, joinedRole: (project.team || []).filter(member => String(member.user) === String(user._id)).map(member => member.role).join(', ') })),
+            payments, paymentBreakdown, timeline, createdTasks, workTasks, workLogs,
+            workPagination: { page: workPage, total: workTotal, pages: Math.ceil(workTotal / 25) },
+            createdPagination: { page: createdPage, total: createdTotal, pages: Math.ceil(createdTotal / 25) },
+            timelinePagination: { page: timelinePage, total: timelineTotal, pages: Math.ceil(timelineTotal / 50) }
+        } });
+    } catch (error) {
+        next(error);
     }
 };
 

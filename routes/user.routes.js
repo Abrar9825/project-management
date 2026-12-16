@@ -21,7 +21,6 @@ const { handleValidation } = require('../middleware/validation.middleware');
 const createUserValidation = [
     body('name').trim().notEmpty().withMessage('Name is required'),
     body('email').isEmail().withMessage('Please add a valid email'),
-    body('password').isLength({ min: 8, max: 128 }).withMessage('Password must be 8–128 characters'),
     body('role').isIn(['admin', 'subadmin', 'developer', 'client']).withMessage('Invalid role')
 ];
 
@@ -36,7 +35,7 @@ router.route('/')
 router.get('/stats', adminOnly, getUserStats);
 router.get('/developers', adminSubadminOnly, getDevelopers);
 router.get('/role/:role', adminOnly, getUsersByRole);
-router.get('/:id/detail', adminSubadminOnly, getUserDetail);
+router.get('/:id/detail', getUserDetail);
 
 router.route('/:id')
     .get(adminOnly, getUser)

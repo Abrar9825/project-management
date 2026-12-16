@@ -1,172 +1,89 @@
-# Project Control System - Backend API
+# Kinnovance Project Workspace
 
-A complete Node.js + Express + MongoDB backend for the Project Control Management System.
+Express, EJS and MongoDB application for project delivery, team tasks, client collaboration and Admin financial operations.
 
-## 🚀 Features
+## Run locally
 
-- **Authentication** - JWT based login/register with role-based access
-- **User Management** - Admin, SubAdmin, Developer roles
-- **Project Management** - Full CRUD with stages, team, milestones
-- **Task Management** - Assign, track, complete tasks
-- **Payment Tracking** - Client payments & Developer payments
-- **Time Logging** - Track time spent on tasks
-- **Activity Timeline** - Project activity logs
-- **Remarks** - Add notes/remarks to projects
+Requires Node.js 22+ and a MongoDB deployment supporting transactions.
 
-## 📁 Project Structure
-
-```
-backend/
-├── config/
-│   └── db.js              # MongoDB connection
-├── controllers/
-│   ├── auth.controller.js      # Auth logic
-│   ├── user.controller.js      # User management
-│   ├── project.controller.js   # Project CRUD
-│   ├── task.controller.js      # Task management
-│   ├── payment.controller.js   # Payments
-│   └── timeLog.controller.js   # Time tracking
-├── middleware/
-│   ├── auth.middleware.js      # JWT & role protection
-│   └── validation.middleware.js # Request validation
-├── models/
-│   ├── User.model.js
-│   ├── Project.model.js
-│   ├── Task.model.js
-│   ├── Payment.model.js
-│   ├── TimeLog.model.js
-│   └── Activity.model.js
-├── routes/
-│   ├── auth.routes.js
-│   ├── user.routes.js
-│   ├── project.routes.js
-│   ├── task.routes.js
-│   ├── payment.routes.js
-│   └── timeLog.routes.js
-├── .env                    # Environment variables
-├── package.json
-├── seeder.js               # Demo data seeder
-└── server.js               # Entry point
+```powershell
+npm.cmd ci
+Copy-Item .env.example .env
+npm.cmd run dev
 ```
 
-## 🛠️ Installation
+Configure the real database and a strong JWT secret locally. Never commit credentials. Do not overwrite an existing `.env`.
 
-1. **Install MongoDB** (if not installed)
-   - Download from https://www.mongodb.com/try/download/community
-   - Or use MongoDB Atlas cloud
+For local validation, use a dedicated database. `npm.cmd run dev` explicitly enables development mode and disables background jobs/mail delivery. It accepts the matching localhost/127.0.0.1 origin on `PORT` even while `APP_URL` retains the production email-link origin. Production does not accept this localhost exception.
 
-2. **Install Dependencies**
-   ```bash
-   cd backend
-   npm install
-   ```
+Use `npm.cmd start` only with the intended production environment. Starting the normal production configuration enables reminder and mail workers; importing `server.js` does not.
 
-3. **Configure Environment**
-   - Edit `.env` file with your settings
-   ```
-   PORT=5000
-   MONGODB_URI=mongodb://localhost:27017/project_control_db
-   JWT_SECRET=your_secret_key_here
-   ```
+## Configuration
 
-4. **Seed Demo Data**
-   ```bash
-   npm run seed
-   ```
+- `MONGODB_URI`: MongoDB connection string, including the intended database.
+- `JWT_SECRET`: non-placeholder secret of at least 32 characters.
+- `APP_URL`: public origin; production requires HTTPS. Current production origin is `https://crm.kinnovance.com`.
+- `APP_TIMEZONE`: business timezone, default `Asia/Kolkata`.
+- Existing `EMAIL_USER` / `EMAIL_PASS` are supported. SMTP aliases are also supported; do not leave placeholder aliases that override actual credentials.
+- `FROM_EMAIL` and `REPLY_TO_EMAIL` default to the authenticated sender when omitted. Use verified addresses.
+- `TRUST_PROXY`: actual number of trusted reverse-proxy hops, not an arbitrary enabled flag.
+- `AI_ENABLED`: explicit opt-in; deterministic document templates remain available without AI.
+- `LEGACY_ARCHIVE_BACKUP_KEY`: separately preserved 32-byte key encoded as 64 hexadecimal characters; needed only for applying legacy archival.
 
-5. **Start Server**
-   ```bash
-   # Development with auto-reload
-   npm run dev
-   
-   # Production
-   npm start
-   ```
+The existing sender's latest SMTP handshake passed after the local credential update. One explicitly authorized test email was SMTP-accepted with no rejected recipient; inbox arrival awaits recipient confirmation. Rotate any app password exposed in chat and update the ignored local `.env`; SMTP acceptance is not proof of inbox delivery.
 
-## 📋 API Endpoints
+## Main pages
 
-### Authentication
-| Method | Endpoint | Description | Access |
-|--------|----------|-------------|--------|
-| POST | `/api/auth/register` | Register new user | Public |
-| POST | `/api/auth/login` | Login user | Public |
-| POST | `/api/auth/logout` | Logout user | Private |
-| GET | `/api/auth/me` | Get current user | Private |
-| PUT | `/api/auth/updatedetails` | Update user details | Private |
-| PUT | `/api/auth/updatepassword` | Update password | Private |
+- `/dashboard`: scoped project overview and latest task creators.
+- `/projects`, `/project-detail?id=...`: project delivery workspace and all permitted tabs.
+- `/my-work`: assigned work; Board, List, Calendar and Completed history.
+- `/profile`, `/user-detail?id=...`: operational profile, membership previews, activity and project contributions.
+- `/history`: searchable, paginated activity.
+- `/reports`: month-bounded work activity, current progress and CSV export.
+- `/client-portal?id=...`: visible stages, requests, assets, invited meetings and approved shared documents.
+- `/legacy-archive`: Admin-only preserved financial records.
+- `/email-delivery`: Admin outbox status and failed-delivery retry.
 
-### Users (Admin Only)
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/users` | Get all users |
-| GET | `/api/users/:id` | Get single user |
-| POST | `/api/users` | Create user |
-| PUT | `/api/users/:id` | Update user |
-| DELETE | `/api/users/:id` | Delete user |
-| GET | `/api/users/stats` | Get user stats |
-| GET | `/api/users/developers` | Get developers list |
+## Important contracts
 
-### Projects
-| Method | Endpoint | Description | Access |
-|--------|----------|-------------|--------|
-| GET | `/api/projects` | Get all projects | Admin/SubAdmin |
-| GET | `/api/projects/:id` | Get single project | Private |
-| POST | `/api/projects` | Create project | Admin |
-| PUT | `/api/projects/:id` | Update project | Admin |
-| DELETE | `/api/projects/:id` | Delete project | Admin |
-| PUT | `/api/projects/:id/stages/:stageId` | Update stage | Admin/SubAdmin |
-| GET | `/api/projects/:id/activities` | Get activities | Private |
-| POST | `/api/projects/:id/activities` | Add activity | Private |
-| GET | `/api/projects/:id/remarks` | Get remarks | Private |
-| POST | `/api/projects/:id/remarks` | Add remark | Private |
+- New accounts use generated temporary passwords, expire after 48 hours and must set a personal password before accessing workspace APIs. Setup links are single-use. Temporary credentials appear only in the creator's immediate response and are not emailed as plaintext.
+- Developers may create/self-assign tasks within their own project discipline, but cannot assign others or finalize their own reviews.
+- Completed tasks leave the active board automatically and remain available in Completed history.
+- Multiple people can share a discipline. Team removal is blocked while work is still assigned.
+- Project deletion archives instead of erasing records. Admin can restore archived projects.
+- Payment ledgers, payout timelines and rates remain Admin-only. Creator SubAdmin quote/budget access is the documented exception.
+- Reports distinguish period activity from the current status snapshot; they do not invent historical month-end progress.
+- Outbox delivery is retryable and at-least-once. SMTP acceptance is not guaranteed inbox delivery.
 
-### Tasks
-| Method | Endpoint | Description | Access |
-|--------|----------|-------------|--------|
-| GET | `/api/tasks` | Get all tasks | Private |
-| GET | `/api/tasks/my` | Get my tasks | Private |
-| GET | `/api/tasks/my/completed` | Get completed | Private |
-| POST | `/api/tasks` | Create task | Admin/SubAdmin |
-| PUT | `/api/tasks/:id` | Update task | Private |
-| DELETE | `/api/tasks/:id` | Delete task | Admin |
-| PUT | `/api/tasks/:id/time` | Update time | Private |
+## Legacy preservation
 
-### Payments
-| Method | Endpoint | Description | Access |
-|--------|----------|-------------|--------|
-| GET | `/api/payments/client/:projectId` | Get client payments | Admin |
-| POST | `/api/payments/client` | Add client payment | Admin |
-| GET | `/api/payments/developer/my` | Get my payments | Private |
-| POST | `/api/payments/developer` | Add dev payment | Admin |
+Dry-run is read-only:
 
-### Time Logs
-| Method | Endpoint | Description | Access |
-|--------|----------|-------------|--------|
-| GET | `/api/timelogs` | Get all logs | Private |
-| GET | `/api/timelogs/my` | Get my logs | Private |
-| GET | `/api/timelogs/my/stats` | Get my stats | Private |
-| POST | `/api/timelogs` | Create log | Private |
-| DELETE | `/api/timelogs/:id` | Delete log | Private |
-
-## 👥 User Roles
-
-| Role | Description |
-|------|-------------|
-| **admin** | Full access - manage users, projects, payments |
-| **subadmin** | Can assign tasks, view projects, update stages |
-| **developer** | View assigned tasks, profile, payments |
-
-## 🔐 Demo Credentials
-
-```
-Admin:     admin@company.com / admin123
-SubAdmin:  subadmin@company.com / subadmin123
-Developer: bilal@company.com / dev123
+```powershell
+npm.cmd run data:audit
+npm.cmd run data:archive-legacy
 ```
 
-## 📝 Notes
+The user-approved migration preserved all 34 orphan client payments in the legacy archive after authenticated encrypted-backup verification. Post-migration comparison confirms all originals match the backup and no orphan client payments remain in the active ledger. Other legacy findings remain listed in `IMPLEMENTATION.md`.
 
-- All protected routes require `Authorization: Bearer <token>` header
-- Token is also stored in httpOnly cookie
-- Passwords are hashed using bcrypt
-- MongoDB indexes for better performance
+After securely setting and separately preserving `LEGACY_ARCHIVE_BACKUP_KEY`, and during a maintenance window:
+
+```powershell
+npm.cmd run data:archive-legacy -- --apply
+```
+
+The tool captures collection documents, indexes and options into an encrypted local backup, decrypts/read-verifies it, then transactionally moves only orphaned client payments to `legacyarchives.original`. Original IDs, references and amounts are retained. Changed source records or restored project references abort the move.
+
+Backups and manifests are written under ignored `backups/`. Copy them to protected durable storage and keep the encryption key separately. The envelope is: 8-byte `KINBACK1`, 12-byte IV, 16-byte AES-256-GCM authentication tag, ciphertext. Decrypted content is gzip-compressed strict MongoDB Extended JSON. Recovery requires the original key; losing it makes the backup unrecoverable. Do not publish backups or key material.
+
+Production archival was applied on 16 December 2026. Its encrypted backup and manifest are under `backups/legacy-4d58b242-a988-417b-bdad-4bc6f8e32701.backup`. The generated key is in the ignored local `.env`; preserve that exact key separately before changing environments. Do not replace it with a different key and discard the original.
+
+## Validation and release
+
+- Syntax: `node --check <file>`; importing `require('./server')` is side-effect-free for database/listeners/jobs.
+- Dependencies: `npm.cmd audit --omit=dev`.
+- Health: `/api/health` (liveness), `/api/ready` (MongoDB readiness).
+- Current implementation, actual verification scope and remaining release gates: `IMPLEMENTATION.md`.
+- Historical issue baseline: `PRODUCTION_AUDIT.md`, `audit/issue-backlog.csv`.
+
+No production deployment or real inbox-delivery confirmation is claimed by the local diagnostic evidence.

@@ -18,7 +18,7 @@ const handle = action => async (req, res, next) => {
 };
 
 const scopedQuery = async (req, mine = false) => {
-    const projectIds = await Project.distinct('_id', { $and: [projectScope(req.user), { isActive: { $ne: false } }] });
+    const projectIds = await Project.distinct('_id', { $and: [projectScope(req.user), ...(req.query.project ? [] : [{ isActive: { $ne: false } }])] });
     const query = { project: { $in: projectIds }, isActive: { $ne: false } };
     if (req.query.project) {
         const projectId = validateId(req.query.project);
@@ -33,6 +33,8 @@ const scopedQuery = async (req, mine = false) => {
     if (req.query.status) {
         if (!statuses.includes(req.query.status)) fail(400, 'Select a valid task status');
         query.status = req.query.status;
+    } else if (req.query.excludeCompleted === 'true') {
+        query.status = { $ne: 'completed' };
     }
     if (req.query.priority) {
         if (!['low', 'medium', 'high', 'critical'].includes(req.query.priority)) fail(400, 'Select a valid priority');
@@ -45,20 +47,20 @@ const scopedQuery = async (req, mine = false) => {
     return query;
 };
 
-const taskProject = async (req, task) => {
-    const project = req.project || await Project.findById(task.project);
+const taskProject = async (req, task, session) => {
+    const project = session ? await Project.findById(task.project).session(session) : req.project || await Project.findById(task.project);
     if (!project) fail(404, 'Project not found');
     if (!canReadProject(req.user, project)) fail(403, 'You do not have access to this project');
     if (project.isActive === false) fail(409, 'This project is archived');
     return project;
 };
 
-const resolveAssignee = async (project, assignee, role) => {
+const resolveAssignee = async (project, assignee, role, session) => {
     if (!assignee) return { assignee: null, assigneeName: '' };
     const assigneeId = validateId(getId(assignee));
     const membership = (project.team || []).find(member => getId(member.user) === assigneeId && (member.role === role || member.role === 'QA Engineer' && role === 'QA'));
     if (!membership) fail(400, 'Assign this task to a project member with the selected role');
-    const user = await User.findById(assigneeId);
+    const user = await User.findById(assigneeId).session(session || null);
     if (!user || !user.isActive) fail(400, 'The selected team member is not active');
     return { assignee: user._id, assigneeName: user.name };
 };
@@ -109,7 +111,7 @@ const list = async (req, res, mine, completed) => {
     const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
     const [tasks, total] = await Promise.all([
         Task.find(query).populate('project', 'name client').populate('assignee', 'name email').populate('createdBy', 'name')
-            .sort({ deadline: 1, _id: 1 }).skip((page - 1) * limit).limit(limit),
+            .sort(req.query.status === 'completed' ? { completedAt: -1, _id: -1 } : { deadline: 1, _id: 1 }).skip((page - 1) * limit).limit(limit),
         Task.countDocuments(query)
     ]);
     res.json({ success: true, count: tasks.length, total, page, pages: Math.ceil(total / limit), data: tasks });
@@ -134,14 +136,19 @@ exports.createTask = handle(async (req, res) => {
         await session.withTransaction(async () => {
             const project = await Project.findById(validateId(req.body.project)).session(session);
             if (!project) fail(404, 'Project not found');
-            if (!canManageProject(req.user, project)) fail(403, 'Only the project owner, assigned PM or an admin can create tasks');
+            const selfAssigned = req.user.role === 'developer' && canReadProject(req.user, project);
+            if (!canManageProject(req.user, project) && !selfAssigned) fail(403, 'Only the project manager or a project developer can create tasks');
             if (project.isActive === false) fail(409, 'This project is archived');
             const changes = pick(req.body, editableFields.filter(field => field !== 'status'));
             changes.role = changes.role === 'QA' ? 'QA Engineer' : changes.role;
+            if (selfAssigned) {
+                if (changes.assignee && getId(changes.assignee) !== getId(req.user)) fail(403, 'Developers can only assign new tasks to themselves');
+                changes.assignee = req.user._id;
+            }
             const stage = project.stages.find(stage => stage.name === (changes.stageName || project.currentStage));
             if (!stage) fail(400, 'Select a stage from this project');
             if (stage.approved) fail(409, 'Tasks cannot be added to an approved stage');
-            const assignment = await resolveAssignee(project, changes.assignee, changes.role);
+            const assignment = await resolveAssignee(project, changes.assignee, changes.role, session);
             await Project.updateOne({ _id: project._id }, { $inc: { __v: 1 } }, { session });
             [task] = await Task.create([{ ...changes, ...assignment, project: project._id, projectName: project.name,
                 stageName: stage.name, createdBy: req.user._id }], { session });
@@ -154,50 +161,68 @@ exports.createTask = handle(async (req, res) => {
     res.status(201).json({ success: true, data: task });
 });
 
-exports.updateTask = handle(async (req, res) => {
-    const task = await Task.findById(req.params.id);
-    if (!task) fail(404, 'Task not found');
-    const project = await taskProject(req, task);
-    if (!canManageProject(req.user, project)) fail(403, 'Only the project manager or an admin can edit this task');
-    if (Object.keys(req.body).some(field => !editableFields.includes(field))) fail(400, 'This task update contains unsupported fields');
-    const changes = pick(req.body, editableFields);
-    const oldAssignee = getId(task.assignee);
-    const nextRole = changes.role === 'QA' ? 'QA Engineer' : changes.role || task.role;
-    if (Object.prototype.hasOwnProperty.call(changes, 'assignee') || changes.role) {
-        Object.assign(changes, await resolveAssignee(project, Object.prototype.hasOwnProperty.call(changes, 'assignee') ? changes.assignee : task.assignee, nextRole));
+const mutateTask = async (req, action) => {
+    const session = await mongoose.startSession();
+    try {
+        return await session.withTransaction(async () => {
+            const task = await Task.findById(req.params.id).session(session);
+            if (!task) fail(404, 'Task not found');
+            const project = await taskProject(req, task, session);
+            if (task.isActive === false) fail(409, 'This task is archived');
+            if (!canManageProject(req.user, project) && getId(task.assignee) !== getId(req.user)) fail(403, 'You cannot change this task');
+            if (project.stages.some(stage => stage.name === task.stageName && stage.approved)) fail(409, 'This task belongs to an approved stage');
+            await Project.updateOne({ _id: project._id }, { $inc: { __v: 1 } }, { session });
+            await action(task, project, session);
+            return task;
+        });
+    } finally {
+        await session.endSession();
     }
-    if (changes.stageName && !(project.stages || []).some(stage => stage.name === changes.stageName)) fail(400, 'Select a stage from this project');
-    if (changes.status) setStatus(task, changes.status, req.user, project);
-    delete changes.status;
-    Object.assign(task, changes, { role: nextRole });
-    await task.save();
-    await logTask(req, task, 'updated task');
-    if (getId(task.assignee) !== oldAssignee) await notifyAssignment(task);
+};
+
+exports.updateTask = handle(async (req, res) => {
+    const task = await mutateTask(req, async (task, project, session) => {
+        if (!canManageProject(req.user, project)) fail(403, 'Only the project manager or an admin can edit this task');
+        if (Object.keys(req.body).some(field => !editableFields.includes(field))) fail(400, 'This task update contains unsupported fields');
+        const changes = pick(req.body, editableFields);
+        const oldAssignee = getId(task.assignee);
+        const nextRole = changes.role === 'QA' ? 'QA Engineer' : changes.role || task.role;
+        if (Object.prototype.hasOwnProperty.call(changes, 'assignee') || changes.role) {
+            Object.assign(changes, await resolveAssignee(project, Object.prototype.hasOwnProperty.call(changes, 'assignee') ? changes.assignee : task.assignee, nextRole, session));
+        }
+        if (changes.stageName) {
+            const stage = project.stages.find(stage => stage.name === changes.stageName);
+            if (!stage) fail(400, 'Select a stage from this project');
+            if (stage.approved) fail(409, 'Tasks cannot be moved into an approved stage');
+        }
+        if (changes.status) setStatus(task, changes.status, req.user, project);
+        delete changes.status;
+        Object.assign(task, changes, { role: nextRole });
+        await task.save({ session });
+        await logTask(req, task, 'updated task', session);
+        if (getId(task.assignee) !== oldAssignee) await notifyAssignment(task, session);
+    });
     res.json({ success: true, data: task });
 });
 
 exports.deleteTask = handle(async (req, res) => {
-    const task = await Task.findById(req.params.id);
-    if (!task) fail(404, 'Task not found');
-    const project = await taskProject(req, task);
-    if (!canManageProject(req.user, project)) fail(403, 'Only the project manager or an admin can archive tasks');
-    task.isActive = false;
-    await task.save();
-    await logTask(req, task, 'archived task');
+    await mutateTask(req, async (task, project, session) => {
+        if (!canManageProject(req.user, project)) fail(403, 'Only the project manager or an admin can archive tasks');
+        task.isActive = false;
+        await task.save({ session });
+        await logTask(req, task, 'archived task', session);
+    });
     res.json({ success: true, data: {} });
 });
 
 const transition = action => handle(async (req, res) => {
-    const task = await Task.findById(req.params.id);
-    if (!task) fail(404, 'Task not found');
-    const project = await taskProject(req, task);
-    if (!canManageProject(req.user, project) && getId(task.assignee) !== getId(req.user)) fail(403, 'You cannot change this task');
-    if (task.isActive === false) fail(409, 'This task is archived');
-    if (action === 'reopen' && !canManageProject(req.user, project)) fail(403, 'Only the project manager or an admin can reopen tasks');
-    const status = action === 'start' ? 'in-progress' : action === 'reopen' ? 'in-progress' : canManageProject(req.user, project) ? 'completed' : 'review';
-    setStatus(task, status, req.user, project);
-    await task.save();
-    await logTask(req, task, 'moved task to ' + status);
+    const task = await mutateTask(req, async (task, project, session) => {
+        if (action === 'reopen' && !canManageProject(req.user, project)) fail(403, 'Only the project manager or an admin can reopen tasks');
+        const status = action === 'start' ? 'in-progress' : action === 'reopen' ? 'in-progress' : canManageProject(req.user, project) ? 'completed' : 'review';
+        setStatus(task, status, req.user, project);
+        await task.save({ session });
+        await logTask(req, task, 'moved task to ' + status, session);
+    });
     res.json({ success: true, data: task });
 });
 
@@ -207,12 +232,12 @@ exports.reopenTask = transition('reopen');
 
 exports.updateTaskStatus = handle(async (req, res) => {
     if (Object.keys(req.body).some(field => field !== 'status')) fail(400, 'Only the task status can be changed here');
-    const task = req.resource;
-    const project = await taskProject(req, task);
     if (!statuses.includes(req.body.status)) fail(400, 'Select a valid task status');
-    setStatus(task, req.body.status, req.user, project);
-    await task.save();
-    await logTask(req, task, 'moved task to ' + task.status);
+    const task = await mutateTask(req, async (task, project, session) => {
+        setStatus(task, req.body.status, req.user, project);
+        await task.save({ session });
+        await logTask(req, task, 'moved task to ' + task.status, session);
+    });
     res.json({ success: true, data: task });
 });
 

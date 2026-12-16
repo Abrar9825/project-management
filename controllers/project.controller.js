@@ -3,10 +3,11 @@ const { Activity, Remark } = require('../models/Activity.model');
 const { ClientPayment } = require('../models/Payment.model');
 const AutomationEngine = require('../services/automationEngine');
 const { sendProjectCreatedEmail, sendStageCompletionEmail, sendAssetRequestEmail } = require('../services/emailService');
-const { projectScope, serializeProject, pick, fail, getId, canManageProject, canViewQuote } = require('../services/accessPolicy');
+const { projectScope, activityScope, serializeProject, pick, fail, getId, canManageProject, canViewQuote } = require('../services/accessPolicy');
 const { normalizeTeam } = require('../services/teamService');
 const Task = require('../models/Task.model');
 const User = require('../models/User.model');
+const { isOverdue } = require('../services/businessDate');
 
 // Default stages template
 const defaultStages = require('../services/projectDefaults');
@@ -230,33 +231,28 @@ exports.updateProject = async (req, res, next) => {
 // @desc    Delete project
 // @route   DELETE /api/projects/:id
 // @access  Private/Admin
-exports.deleteProject = async (req, res) => {
+const setProjectArchived = archived => async (req, res, next) => {
+    const session = await require('mongoose').startSession();
     try {
-        const project = await Project.findById(req.params.id);
-
-        if (!project) {
-            return res.status(404).json({
-                success: false,
-                error: 'Project not found'
-            });
-        }
-
-        project.isActive = false;
-        await project.save();
-        await Activity.create({ project: project._id, user: req.user.id, userName: req.user.name, action: 'archived the project', type: 'general' });
-
-        res.status(200).json({
-            success: true,
-            data: {}
+        await session.withTransaction(async () => {
+            const project = await Project.findById(req.params.id).session(session);
+            if (!project) fail(404, 'Project not found');
+            if (project.isActive === !archived) return;
+            project.isActive = !archived;
+            await project.save({ session });
+            await Activity.create([{ project: project._id, user: req.user.id, userName: req.user.name,
+                action: archived ? 'archived the project; records and financial history are preserved' : 'restored the project', type: 'general' }], { session });
         });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
+        res.json({ success: true, data: { archived } });
+    } catch (error) {
+        next(error);
+    } finally {
+        await session.endSession();
     }
 };
 
+exports.deleteProject = setProjectArchived(true);
+exports.restoreProject = setProjectArchived(false);
 // @desc    Update project stage
 // @route   PUT /api/projects/:id/stages/:stageId
 // @access  Private/Admin/SubAdmin
@@ -393,7 +389,7 @@ exports.addActivity = async (req, res) => {
 // @access  Private
 exports.getActivities = async (req, res) => {
     try {
-        const activities = await Activity.find({ project: req.params.id, ...(req.user.role === 'admin' ? {} : { type: { $ne: 'payment' } }) })
+        const activities = await Activity.find({ project: req.params.id, ...activityScope(req.user) })
             .populate('user', 'name')
             .sort({ createdAt: -1 })
             .limit(50);
@@ -657,10 +653,7 @@ exports.getProjectHealth = async (req, res) => {
         const pendingPayments = payments.filter(p => p.status === 'pending');
 
         // Check for overdue payments
-        const overduePayments = pendingPayments.filter(p => {
-            if (!p.dueDate) return false;
-            return new Date(p.dueDate) < new Date();
-        });
+        const overduePayments = pendingPayments.filter(payment => isOverdue(payment.dueDate));
 
         // Payment health
         let paymentHealth = 'healthy';
@@ -740,6 +733,8 @@ exports.addAssetRequest = async (req, res, next) => {
         session = await require('mongoose').startSession();
         await session.withTransaction(async () => {
             project = await Project.findById(req.params.id).session(session);
+            if (!project || !canManageProject(req.user, project)) fail(403, 'Only the project manager can request assets');
+            if (project.isActive === false) fail(409, 'This project is archived');
             const stage = project.stages.id(req.params.stageId);
             if (!stage) fail(404, 'Stage not found');
             if (stage.approved) fail(409, 'Approved stage assets cannot be changed');
@@ -766,99 +761,100 @@ exports.addAssetRequest = async (req, res, next) => {
 // @desc    Update asset request status
 // @route   PUT /api/projects/:id/stages/:stageId/asset-requests/:assetId
 // @access  Private/Admin/SubAdmin
-exports.updateAssetRequest = async (req, res) => {
-    try {
-        const project = await Project.findById(req.params.id);
-        if (!project) return res.status(404).json({ success: false, error: 'Project not found' });
+const assetProject = async (req, session) => {
+    const project = await Project.findById(req.params.id).session(session);
+    if (!project) fail(404, 'Project not found');
+    if (!require('../services/accessPolicy').canReadProject(req.user, project)) fail(403, 'You do not have access to this project');
+    if (project.isActive === false) fail(409, 'This project is archived');
+    const stage = project.stages.id(req.params.stageId);
+    if (!stage) fail(404, 'Stage not found');
+    if (stage.approved) fail(409, 'Approved stage assets cannot be changed');
+    const manager = canManageProject(req.user, project);
+    if (!manager && !(req.user.role === 'client' && stage.clientVisible)) fail(403, 'Only the project manager or invited client can submit this asset');
+    return { project, stage, manager };
+};
 
-        const stage = project.stages.find(s => s._id.toString() === req.params.stageId || s.id === req.params.stageId);
-        if (!stage) return res.status(404).json({ success: false, error: 'Stage not found' });
-
-        const asset = stage.assetRequests ? stage.assetRequests.find(a => a._id.toString() === req.params.assetId || a.id === req.params.assetId) : null;
-        if (!asset) return res.status(404).json({ success: false, error: 'Asset request not found' });
-
-        // Handle file upload
-        if (req.file) {
-            asset.fileName = req.file.originalname;
-            asset.fileUrl = '/uploads/' + req.file.filename;
-            asset.status = 'received';
-            asset.receivedAt = new Date();
-        } else {
-            const allowedFields = req.user.role === 'client' ? ['note'] : ['label', 'type', 'note', 'status'];
-            if (req.user.role === 'client' && req.body.status && req.body.status !== 'received') {
-                return res.status(403).json({ success: false, error: 'Only the project manager can review assets' });
-            }
-            Object.assign(asset, pick(req.body, allowedFields));
-            if (req.user.role === 'client' && req.body.status === 'received') asset.status = 'received';
-        }
-
-        if (req.body.status === 'received') {
-            asset.receivedAt = new Date();
-
-            // Auto-update corresponding checklist item
-            if (stage.items) {
-                const matchingItem = stage.items.find(i => 
-                    i.text && i.text.toLowerCase().includes(asset.label.toLowerCase())
-                );
-                if (matchingItem) matchingItem.done = true;
-            }
-        }
-
-        await project.save();
-
-        await Activity.create({
-            project: project._id,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `marked asset "${asset.label}" as ${asset.status}`,
-            icon: req.body.status === 'received' ? '✅' : '📎',
-            type: 'stage'
-        });
-
-        res.status(200).json({ success: true, data: asset });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
+const removeAssetFile = async filePath => {
+    const path = require('path');
+    const root = path.resolve(__dirname, '../public/uploads');
+    const resolved = path.resolve(filePath);
+    if (path.dirname(resolved) !== root || !/^asset-[a-f0-9-]+\.[a-z0-9]+$/i.test(path.basename(resolved))) return;
+    try { await require('fs').promises.unlink(resolved); } catch (error) {
+        if (error.code !== 'ENOENT') console.error('An unused asset file could not be removed');
     }
 };
 
-// @desc    Delete asset request from a stage
-// @route   DELETE /api/projects/:id/stages/:stageId/asset-requests/:assetId
-// @access  Private/Admin/SubAdmin
-exports.deleteAssetRequest = async (req, res) => {
+exports.updateAssetRequest = async (req, res, next) => {
+    const session = await require('mongoose').startSession();
+    let committed = false;
+    let updated;
     try {
-        const project = await Project.findById(req.params.id);
-        if (!project) return res.status(404).json({ success: false, error: 'Project not found' });
-
-        const stage = project.stages.find(s => s._id.toString() === req.params.stageId || s.id === req.params.stageId);
-        if (!stage) return res.status(404).json({ success: false, error: 'Stage not found' });
-
-        const assetIdx = stage.assetRequests ? stage.assetRequests.findIndex(a => a._id.toString() === req.params.assetId || a.id === req.params.assetId) : -1;
-        if (assetIdx === -1) return res.status(404).json({ success: false, error: 'Asset request not found' });
-
-        const removed = stage.assetRequests[assetIdx];
-
-        // Delete uploaded file if exists
-        if (removed.fileUrl) {
-            const filePath = require('path').join(__dirname, '..', 'public', removed.fileUrl);
-            const fs = require('fs');
-            if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-        }
-
-        stage.assetRequests.splice(assetIdx, 1);
-        await project.save();
-
-        await Activity.create({
-            project: project._id,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `deleted asset request "${removed.label}" from ${stage.name}`,
-            icon: '🗑️',
-            type: 'stage'
+        await session.withTransaction(async () => {
+            const { project, stage, manager } = await assetProject(req, session);
+            const asset = stage.assetRequests.id(req.params.assetId);
+            if (!asset) fail(404, 'Asset request not found');
+            const allowedFields = manager ? ['label', 'type', 'note', 'status'] : ['note', 'status'];
+            if (Object.keys(req.body).some(field => !allowedFields.includes(field))) fail(400, 'Unsupported asset fields');
+            if (!manager && req.body.status && req.body.status !== 'received') fail(403, 'Only the project manager can review assets');
+            if (req.body.status !== undefined && !['pending', 'received', 'rejected'].includes(req.body.status)) fail(400, 'Select a valid asset status');
+            if (req.body.label !== undefined && !String(req.body.label).trim()) fail(400, 'An asset request needs a label');
+            Object.assign(asset, pick(req.body, allowedFields));
+            if (req.file) {
+                asset.fileName = req.file.originalname;
+                asset.fileUrl = '/uploads/' + req.file.filename;
+                asset.status = 'received';
+            }
+            asset.receivedAt = asset.status === 'received' ? new Date() : undefined;
+            if (manager && req.body.status === 'received') {
+                const matchingItem = asset.label && stage.items.find(item => item.text && item.text.toLowerCase().includes(asset.label.toLowerCase()));
+                if (matchingItem) matchingItem.done = true;
+            }
+            if (stage.approvalWorkflow?.submittedAt) {
+                stage.approvalWorkflow = {};
+                stage.currentHolder = 'agency';
+            }
+            await project.save({ session });
+            await Activity.create([{ project: project._id, user: req.user._id, userName: req.user.name,
+                action: 'updated asset "' + asset.label + '" to ' + asset.status, type: 'stage' }], { session });
+            updated = asset.toObject();
         });
+        committed = true;
+        res.json({ success: true, data: updated });
+    } catch (error) {
+        if (req.file && !committed) await removeAssetFile(req.file.path);
+        next(error);
+    } finally {
+        await session.endSession();
+    }
+};
 
-        res.status(200).json({ success: true, data: project });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
+exports.deleteAssetRequest = async (req, res, next) => {
+    const session = await require('mongoose').startSession();
+    let removed;
+    try {
+        await session.withTransaction(async () => {
+            const { project, stage, manager } = await assetProject(req, session);
+            if (!manager) fail(403, 'Only the project manager can remove an asset request');
+            const asset = stage.assetRequests.id(req.params.assetId);
+            if (!asset) fail(404, 'Asset request not found');
+            removed = asset.toObject();
+            stage.assetRequests.pull(asset._id);
+            if (stage.approvalWorkflow?.submittedAt) {
+                stage.approvalWorkflow = {};
+                stage.currentHolder = 'agency';
+            }
+            await project.save({ session });
+            await Activity.create([{ project: project._id, user: req.user._id, userName: req.user.name,
+                action: 'removed asset request "' + removed.label + '" from ' + stage.name, type: 'stage' }], { session });
+        });
+        if (removed.fileUrl?.startsWith('/uploads/')) {
+            await removeAssetFile(require('path').join(__dirname, '../public/uploads', require('path').basename(removed.fileUrl)));
+        }
+        res.json({ success: true, data: {} });
+    } catch (error) {
+        next(error);
+    } finally {
+        await session.endSession();
     }
 };
 
@@ -966,7 +962,7 @@ exports.getClientView = async (req, res) => {
         if (!project) return res.status(404).json({ success: false, error: 'Project not found' });
 
         const payments = await ClientPayment.find({ project: project._id });
-        const totalPayments = payments.reduce((sum, p) => sum + p.amount, 0);
+        const totalPayments = payments.filter(payment => payment.status !== 'cancelled').reduce((sum, payment) => sum + payment.amount, 0);
         const receivedPayments = payments.filter(p => p.status === 'received').reduce((sum, p) => sum + p.amount, 0);
 
         // Filter stages to only client-visible ones (show all if none explicitly set)
@@ -1015,7 +1011,7 @@ exports.getClientView = async (req, res) => {
         });
 
         // Overdue payment check
-        const overduePayments = payments.filter(p => p.status === 'pending' && p.date && new Date(p.date) < new Date());
+        const overduePayments = payments.filter(payment => payment.status === 'pending' && isOverdue(payment.dueDate));
 
         const clientView = {
             projectName: project.name,
@@ -1053,6 +1049,8 @@ exports.toggleStageVisibility = async (req, res) => {
     try {
         const project = await Project.findById(req.params.id);
         if (!project) return res.status(404).json({ success: false, error: 'Project not found' });
+        if (project.isActive === false) return res.status(409).json({ success: false, error: 'Restore this archived project before changing visibility' });
+        if (req.body.clientVisible !== undefined && typeof req.body.clientVisible !== 'boolean') return res.status(400).json({ success: false, error: 'Client visibility must be true or false' });
 
         const stage = project.stages.find(s => s._id.toString() === req.params.stageId || s.id === req.params.stageId);
         if (!stage) return res.status(404).json({ success: false, error: 'Stage not found' });
@@ -1073,6 +1071,7 @@ exports.linkPaymentToStage = async (req, res) => {
     try {
         const project = await Project.findById(req.params.id);
         if (!project) return res.status(404).json({ success: false, error: 'Project not found' });
+        if (project.isActive === false) return res.status(409).json({ success: false, error: 'Restore this archived project before changing payment links' });
 
         const stage = project.stages.find(s => s._id.toString() === req.params.stageId || s.id === req.params.stageId);
         if (!stage) return res.status(404).json({ success: false, error: 'Stage not found' });
@@ -1107,7 +1106,7 @@ exports.getClientOverview = async (req, res) => {
 
         const visibleStages = req.user.role === 'client' ? project.stages.filter(stage => stage.clientVisible) : project.stages;
         const payments = await ClientPayment.find({ project: project._id });
-        const totalPayments = payments.reduce((sum, p) => sum + p.amount, 0);
+        const totalPayments = payments.filter(payment => payment.status !== 'cancelled').reduce((sum, payment) => sum + payment.amount, 0);
         const receivedPayments = payments.filter(p => p.status === 'received').reduce((sum, p) => sum + p.amount, 0);
         const pendingPayments = payments.filter(p => p.status === 'pending');
 

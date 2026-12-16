@@ -15,6 +15,9 @@ exports.protect = async (req, res, next) => {
             return res.status(401).json({ success: false, error: 'Your session has expired. Please sign in again' });
         }
         req.user = user;
+        if (user.mustChangePassword && !['/api/auth/me', '/api/auth/updatepassword', '/api/auth/logout'].includes(req.originalUrl.split('?')[0])) {
+            return res.status(403).json({ success: false, code: 'PASSWORD_CHANGE_REQUIRED', error: 'Change your temporary password before accessing the workspace' });
+        }
         if (user.role !== 'admin') {
             const sendJson = res.json.bind(res);
             res.json = payload => sendJson(redactFinance(JSON.parse(JSON.stringify(payload)), user));

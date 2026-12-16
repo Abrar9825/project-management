@@ -89,6 +89,7 @@ const TaskSchema = new mongoose.Schema({
 
 // Virtual for days until deadline
 TaskSchema.virtual('daysUntilDeadline').get(function() {
+    if (!this.deadline) return null;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const deadline = new Date(this.deadline);

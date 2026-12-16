@@ -5,8 +5,9 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js",
-    "data:audit": "node scripts/audit-data.js"
+    "dev": "nodemon --exec \"node -r ./config/development.js\" server.js",
+    "data:audit": "node scripts/audit-data.js",
+    "data:archive-legacy": "node scripts/archive-legacy-payments.js"
   },
   "keywords": [
     "project-management",

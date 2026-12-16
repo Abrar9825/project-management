@@ -58,6 +58,7 @@ out/
 *.sqlite
 *.sqlite3
 data/
+backups/
 dump.rdb
 
 # ==========================================

@@ -44,7 +44,7 @@ router.get('/stats', getTaskStats);
 // Task CRUD routes
 router.route('/')
     .get(getTasks)
-    .post(adminSubadminOnly, createTaskValidation, handleValidation, projectBody, manageProject, createTask);
+    .post(createTaskValidation, handleValidation, projectBody, createTask);
 
 router.route('/:id')
     .get(getTask)

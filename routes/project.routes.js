@@ -87,6 +87,7 @@ router.route('/')
     .post(adminSubadminOnly, createProjectValidation, handleValidation, createProject);
 
 router.get('/stats', adminOnly, getProjectStats);
+router.put('/:id/restore', adminOnly, require('../controllers/project.controller').restoreProject);
 
 router.route('/:id')
     .get(getProject)
@@ -128,8 +129,8 @@ router.put('/:id/stages/:stageId/subadmin-review', adminSubadminOnly, manageProj
 router.put('/:id/stages/:stageId/admin-approve', adminOnly, adminApproveStage);
 
 // ===== NEW: Stage Visibility & Payment Linking =====
-router.put('/:id/stages/:stageId/visibility', adminOnly, toggleStageVisibility);
-router.put('/:id/stages/:stageId/link-payment', adminOnly, linkPaymentToStage);
+router.put('/:id/stages/:stageId/visibility', adminOnly, manageProject, toggleStageVisibility);
+router.put('/:id/stages/:stageId/link-payment', adminOnly, manageProject, linkPaymentToStage);
 router.put('/:id/stages/:stageId/holder', adminSubadminOnly, manageProject, updateStageHolder);
 
 // ===== NEW: Asset Requests =====

@@ -21,7 +21,6 @@ const { handleValidation } = require('../middleware/validation.middleware');
 const registerValidation = [
     body('name').trim().notEmpty().withMessage('Name is required'),
     body('email').isEmail().withMessage('Please add a valid email'),
-    body('password').isLength({ min: 8, max: 128 }).withMessage('Password must be 8–128 characters')
 ];
 
 const loginValidation = [
@@ -31,7 +30,7 @@ const loginValidation = [
 
 const updatePasswordValidation = [
     body('currentPassword').notEmpty().withMessage('Current password is required'),
-    body('newPassword').isLength({ min: 8, max: 128 }).withMessage('New password must be 8–128 characters')
+    body('newPassword').isLength({ min: 8 }).isByteLength({ max: 72 }).withMessage('Use at least 8 characters and at most 72 UTF-8 bytes')
 ];
 
 // Routes

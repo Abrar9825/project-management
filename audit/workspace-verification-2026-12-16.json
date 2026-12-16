@@ -1,0 +1,70 @@
+{
+  "scope": "Expanded workspace, onboarding, task board/history/calendar, profiles, reports and archive tooling",
+  "environment": "Disposable isolated database and local Chromium; production not deployed",
+  "runtime": {
+    "apiAssertions": 170,
+    "browserAssertions": 119,
+    "browserRuntimeErrors": 0,
+    "viewportWidths": [1440, 768, 375],
+    "temporaryDatabaseRemoved": true,
+    "realEmailsSent": 0,
+    "projectTabs": "All nine Admin tabs and all seven permitted SubAdmin/Developer tabs at 1440 and 375 pixels",
+    "developmentOriginAssertions": 7,
+    "finalFocusedBrowserAssertions": 8,
+    "javascriptSyntaxChecks": 70
+  },
+  "accountSecurityDiagnostic": {
+    "apiAssertions": 11,
+    "browserAssertions": 36,
+    "roles": ["admin", "subadmin", "developer", "client"],
+    "verified": "Visible settings, persisted profile edits, incorrect-password feedback without logout, valid password replacement and session revocation"
+  },
+  "loadingAndLayoutDiagnostic": {
+    "fixtureApiBrowserAssertions": 54,
+    "authenticatedUserResponseAssertions": 5,
+    "browserRuntimeErrors": 0,
+    "viewportWidths": [1440, 1024, 768, 375, 320],
+    "verified": "One auth request per profile load; no task list on team/stages/overview; lazy task tab; exact overview task count; profile settings and View all; internal overflow on overview/tasks/stages/team; branded login; password toggle; timeout and retry",
+    "limitation": "Fixture API browser checks do not prove live database latency. Expanded live-database matrix attempts failed with ECONNRESET; their exact disposable databases were cleaned. Latest all-nine-tab live regression remains pending."
+  },
+  "authorizedEmailTest": {
+    "submittedMessages": 1,
+    "smtpAccepted": 1,
+    "rejected": 0,
+    "inboxDelivery": "Awaiting recipient confirmation"
+  },
+  "legacyArchiveDiagnostic": {
+    "assertions": 14,
+    "encryptedBackupRoundTrip": "passed",
+    "exactOriginalRecordsPreserved": true,
+    "validObjectIdAndStringReferencesRetained": true,
+    "requiresBackupKeyBeforeWrite": true,
+    "temporaryDatabaseAndTestBackupFilesRemoved": true
+  },
+  "liveReadOnlyChecks": {
+    "orphanClientPaymentsAfterApprovedArchive": 0,
+    "activeClientPayments": 22,
+    "smtpHandshake": "verified; no real email sent",
+    "productionDependencyAdvisories": 0
+  },
+  "approvedProductionArchive": {
+    "archivedOriginals": 34,
+    "backupCollections": 18,
+    "encryptedBackupAuthenticated": true,
+    "everyOriginalCanonicallyMatchesBackup": true,
+    "originalIdsAndValuesPreserved": true,
+    "backup": "backups/legacy-4d58b242-a988-417b-bdad-4bc6f8e32701.backup",
+    "key": "Generated locally in ignored .env; never included in evidence"
+  },
+  "remainingLegacyFindings": {
+    "clientPaymentsMissingDueDate": 3,
+    "orphanTasks": 1,
+    "orphanDocuments": 3,
+    "orphanMeetings": 1,
+    "orphanClientRequests": 2,
+    "missingTeamUsers": 1,
+    "convertedLeadsMissingProject": 1
+  },
+  "releaseStatus": "Incomplete: rotate the credential exposed in chat, verify controlled inbox delivery, retain backup/key off-machine, reconcile remaining legacy findings, finish workflow/accessibility edge checks and deployment",
+  "postVerificationChanges": ["Latest loading/layout changes have targeted fixture-browser coverage; final expanded live regression remains pending"]
+}

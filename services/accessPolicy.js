@@ -27,6 +27,11 @@ const projectScope = user => {
     return { 'team.user': userId };
 };
 
+const activityScope = user => user.role === 'admin' ? {} : {
+    type: { $ne: 'payment' },
+    action: { $not: /(?:₹|\b(?:INR|payment|payout|receipt|invoice|salary|quote|quoted|quotation|rate|budget)\b)/i }
+};
+
 const isProjectMember = (user, project) => (project.team || []).some(member => getId(member.user) === getId(user));
 
 const canManageProject = (user, project) => {
@@ -108,4 +113,4 @@ const pick = (value, fields) => Object.fromEntries(fields
     .filter(field => Object.prototype.hasOwnProperty.call(value, field))
     .map(field => [field, value[field]]));
 
-module.exports = { getId, fail, validateId, projectScope, isProjectMember, canReadProject, canManageProject, canViewQuote, capabilities, redactFinance, serializeProject, pick };
+module.exports = { getId, fail, validateId, projectScope, activityScope, isProjectMember, canReadProject, canManageProject, canViewQuote, capabilities, redactFinance, serializeProject, pick };
