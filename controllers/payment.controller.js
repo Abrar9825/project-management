@@ -1,495 +1,179 @@
+const mongoose = require('mongoose');
 const { ClientPayment, DeveloperPayment } = require('../models/Payment.model');
 const Project = require('../models/Project.model');
+const User = require('../models/User.model');
+const FinancialEvent = require('../models/FinancialEvent.model');
 const { Activity } = require('../models/Activity.model');
 const { sendPaymentOverdueEmail } = require('../services/emailService');
+const { fail, validateId, pick, getId } = require('../services/accessPolicy');
+const { minorUnits, buildSchedule } = require('../services/paymentSchedule');
+const { isOverdue } = require('../services/businessDate');
 
-// ==================== CLIENT PAYMENTS ====================
-
-// @desc    Generate payment schedule for existing project
-// @route   POST /api/payments/client/generate/:projectId
-// @access  Private/Admin
-exports.generatePaymentSchedule = async (req, res) => {
-    try {
-        const project = await Project.findById(req.params.projectId);
-        if (!project) return res.status(404).json({ success: false, error: 'Project not found' });
-
-        // Check if payments already exist
-        const existing = await ClientPayment.find({ project: project._id });
-        if (existing.length > 0) {
-            return res.status(400).json({ success: false, error: 'Payment records already exist for this project. Delete them first to regenerate.' });
-        }
-
-        const totalAmount = project.totalAmount || 0;
-        if (totalAmount <= 0) {
-            return res.status(400).json({ success: false, error: 'Project has no totalAmount set. Update the project first.' });
-        }
-
-        const advPct = project.advancePercent || 25;
-        const numMilestones = project.milestones || 3;
-        const advanceAmount = Math.round(totalAmount * advPct / 100);
-        const remaining = totalAmount - advanceAmount;
-        const milestoneAmount = Math.round(remaining / numMilestones);
-
-        // Auto-calculate due dates based on payment terms (default 15 days after each milestone)
-        const paymentTermsDaysAfter = 15; // Default: payments due 15 days after milestone start
-        let paymentIndex = 0;
-
-        const paymentRecords = [];
-        
-        // ===== ADVANCE PAYMENT - Due immediately (today or next day) =====
-        const advanceDueDate = new Date();
-        advanceDueDate.setDate(advanceDueDate.getDate() + 1);
-        paymentRecords.push({
-            project: project._id,
-            projectName: project.name,
-            label: 'Advance Payment',
-            amount: advanceAmount,
-            status: 'pending',
-            dueDate: advanceDueDate,
-            createdBy: req.user.id
-        });
-
-        // ===== MILESTONE PAYMENTS - Spaced evenly across project timeline =====
-        const milestoneLabels = ['1st Milestone', '2nd Milestone', '3rd Milestone', '4th Milestone', '5th Milestone'];
-        const projectDuration = project.dueDate ? Math.ceil((new Date(project.dueDate) - new Date(project.startDate || Date.now())) / (1000 * 60 * 60 * 24)) : 90;
-        const daysPerMilestone = Math.ceil(projectDuration / numMilestones);
-
-        for (let i = 0; i < numMilestones; i++) {
-            const isLast = (i === numMilestones - 1);
-            const amt = isLast ? (remaining - milestoneAmount * (numMilestones - 1)) : milestoneAmount;
-            
-            // Calculate due date: milestone start + 15 days
-            const milestoneDueDate = new Date();
-            milestoneDueDate.setDate(milestoneDueDate.getDate() + daysPerMilestone * (i + 1) + paymentTermsDaysAfter);
-
-            paymentRecords.push({
-                project: project._id,
-                projectName: project.name,
-                label: milestoneLabels[i] || 'Final Payment',
-                amount: amt,
-                status: 'pending',
-                dueDate: milestoneDueDate,
-                createdBy: req.user.id
-            });
-        }
-
-        const payments = await ClientPayment.insertMany(paymentRecords);
-
-        await Activity.create({
-            project: project._id,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `generated payment schedule with auto due-dates (${payments.length} payments, total ₹${totalAmount})`,
-            icon: '💳',
-            type: 'payment'
-        });
-
-        res.status(201).json({ success: true, data: payments });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
+const handle = action => async (req, res, next) => {
+    try { await action(req, res); } catch (error) { next(error); }
 };
 
-// @desc    Get all client payments for a project
-// @route   GET /api/payments/client/:projectId
-// @access  Private/Admin
-exports.getClientPayments = async (req, res) => {
-    try {
-        const payments = await ClientPayment.find({ project: req.params.projectId })
-            .populate('receivedBy', 'name')
-            .sort({ createdAt: -1 });
-
-        const total = payments.reduce((sum, p) => sum + (p.status === 'received' ? p.amount : 0), 0);
-
-        res.status(200).json({
-            success: true,
-            count: payments.length,
-            total,
-            data: payments
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
+const transaction = async action => {
+    const session = await mongoose.startSession();
+    try { return await session.withTransaction(() => action(session)); } finally { await session.endSession(); }
 };
 
-// @desc    Add client payment
-// @route   POST /api/payments/client
-// @access  Private/Admin
-exports.addClientPayment = async (req, res) => {
-    try {
-        const { project, label, amount, date, dueDate, note } = req.body;
-
-        // Get project details
-        const projectDoc = await Project.findById(project);
-        if (!projectDoc) {
-            return res.status(404).json({
-                success: false,
-                error: 'Project not found'
-            });
-        }
-
-        const payment = await ClientPayment.create({
-            project,
-            projectName: projectDoc.name,
-            label,
-            amount,
-            date: date || new Date(),
-            dueDate: dueDate || null,
-            status: 'received',
-            note,
-            receivedBy: req.user.id,
-            createdBy: req.user.id
-        });
-
-        // Log activity
-        await Activity.create({
-            project,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `received ${label} of $${amount}`,
-            icon: '💰',
-            type: 'payment'
-        });
-
-        res.status(201).json({
-            success: true,
-            data: payment
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
+const paymentDate = value => {
+    const date = new Date(value || Date.now());
+    if (Number.isNaN(date.getTime()) || date.getTime() > Date.now() + 300000) fail(400, 'Enter a valid payment date that is not in the future');
+    return date;
 };
 
-// @desc    Update client payment status
-// @route   PUT /api/payments/client/:id
-// @access  Private/Admin
-exports.updateClientPayment = async (req, res) => {
-    try {
-        let payment = await ClientPayment.findById(req.params.id);
-
-        if (!payment) {
-            return res.status(404).json({
-                success: false,
-                error: 'Payment not found'
-            });
-        }
-
-        payment = await ClientPayment.findByIdAndUpdate(req.params.id, req.body, {
-            new: true,
-            runValidators: true
-        });
-
-        res.status(200).json({
-            success: true,
-            data: payment
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
+const readProject = async (projectId, session) => {
+    const project = await Project.findById(validateId(getId(projectId))).session(session || null);
+    if (!project) fail(404, 'Project not found');
+    if (project.isActive === false) fail(409, 'Restore the project before changing financial records');
+    if (session) await Project.updateOne({ _id: project._id }, { $inc: { financialVersion: 1 } }, { session });
+    return project;
 };
 
-// @desc    Send payment overdue notice email to client
-// @route   POST /api/payments/client/:id/overdue-notice
-// @access  Private/Admin
-exports.sendOverdueNotice = async (req, res) => {
-    try {
-        const payment = await ClientPayment.findById(req.params.id);
-        if (!payment) {
-            return res.status(404).json({ success: false, error: 'Payment not found' });
-        }
-
-        const project = await Project.findById(payment.project);
-        if (!project) {
-            return res.status(404).json({ success: false, error: 'Project not found' });
-        }
-
-        const clientEmail = project.clientAccess?.clientEmail;
-        if (!clientEmail) {
-            return res.status(400).json({ success: false, error: 'No client email found for this project. Please set it in project settings.' });
-        }
-
-        const clientName = project.clientAccess?.clientName || project.client;
-
-        await sendPaymentOverdueEmail(
-            clientEmail,
-            clientName,
-            {
-                label: payment.label,
-                amount: payment.amount,
-                dueDate: req.body.dueDate || payment.dueDate || null,
-                note: payment.note
-            },
-            {
-                name: project.name,
-                latePaymentPolicy: project.latePaymentPolicy
-            }
-        );
-
-        // Log activity
-        await Activity.create({
-            project: payment.project,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `sent payment overdue notice to client for "${payment.label}" (₹${payment.amount})`,
-            icon: '⚠️',
-            type: 'payment'
-        });
-
-        res.status(200).json({ success: true, message: `Overdue notice sent to ${clientEmail}` });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
+const audit = async (req, record, kind, before, reason, session) => {
+    await FinancialEvent.create([{ project: record.project, actor: req.user._id, record: record._id,
+        kind, before, after: record.toObject(), reason }], { session });
+    await Activity.create([{ project: record.project, user: req.user._id, userName: req.user.name,
+        action: kind.replace(/-/g, ' ') + (reason ? ': ' + reason : ''), type: 'payment' }], { session });
 };
 
-// @desc    Delete client payment
-// @route   DELETE /api/payments/client/:id
-// @access  Private/Admin
-exports.deleteClientPayment = async (req, res) => {
-    try {
-        const payment = await ClientPayment.findById(req.params.id);
+exports.generatePaymentSchedule = handle(async (req, res) => {
+    const records = await transaction(async session => {
+        const project = await readProject(req.params.projectId, session);
+        if (await ClientPayment.exists({ project: project._id }).session(session)) fail(409, 'A payment ledger already exists. Existing financial history cannot be replaced.');
+        const configFields = ['advancePercent', 'milestones', 'advanceDueDate', 'milestoneDueDate', 'milestonesData', 'paymentTerms'];
+        if (Object.keys(req.body).some(field => !configFields.includes(field))) fail(400, 'Unsupported payment schedule fields');
+        Object.assign(project, pick(req.body, configFields));
+        await project.save({ session });
+        const rows = buildSchedule(project, req.user._id);
+        const payments = await ClientPayment.create(rows, { session, ordered: true });
+        await FinancialEvent.create([{ project: project._id, actor: req.user._id, kind: 'schedule-created',
+            after: rows, reason: 'Configured project payment schedule' }], { session });
+        await Activity.create([{ project: project._id, user: req.user._id, userName: req.user.name,
+            action: 'created the payment schedule', type: 'payment' }], { session });
+        return payments;
+    });
+    res.status(201).json({ success: true, data: records });
+});
 
-        if (!payment) {
-            return res.status(404).json({
-                success: false,
-                error: 'Payment not found'
-            });
+exports.getClientPayments = handle(async (req, res) => {
+    const payments = await ClientPayment.find({ project: validateId(req.params.projectId) }).populate('receivedBy', 'name').sort({ createdAt: 1 });
+    const total = payments.filter(payment => payment.status === 'received').reduce((sum, payment) => sum + minorUnits(payment.amount), 0n);
+    res.json({ success: true, count: payments.length, total: Number(total) / 100, data: payments });
+});
+
+exports.addClientPayment = handle(async (req, res) => {
+    const payment = await transaction(async session => {
+        const project = await readProject(req.body.project, session);
+        const units = minorUnits(req.body.amount);
+        if (units <= 0n) fail(400, 'Receipt amount must be positive');
+        if (req.body.paymentId) {
+            const scheduled = await ClientPayment.findOne({ _id: validateId(req.body.paymentId), project: project._id }).session(session);
+            if (!scheduled || scheduled.status !== 'pending') fail(409, 'Select an unpaid scheduled milestone');
+            if (minorUnits(scheduled.amount) !== units) fail(400, 'The receipt must match the selected milestone amount');
+            const before = scheduled.toObject();
+            scheduled.status = 'received';
+            scheduled.date = paymentDate(req.body.date);
+            scheduled.receivedBy = req.user._id;
+            scheduled.note = req.body.note || '';
+            await scheduled.save({ session });
+            await audit(req, scheduled, 'receipt-recorded', before, scheduled.note, session);
+            return scheduled;
         }
-
-        await payment.deleteOne();
-
-        res.status(200).json({
-            success: true,
-            data: {}
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
-};
-
-// ==================== DEVELOPER PAYMENTS ====================
-
-// @desc    Get all developer payments for a project
-// @route   GET /api/payments/developer/project/:projectId
-// @access  Private/Admin
-exports.getDeveloperPaymentsByProject = async (req, res) => {
-    try {
-        const payments = await DeveloperPayment.find({ project: req.params.projectId })
-            .populate('developer', 'name email')
-            .sort({ date: -1 });
-
-        const total = payments.reduce((sum, p) => sum + p.amount, 0);
-
-        res.status(200).json({
-            success: true,
-            count: payments.length,
-            total,
-            data: payments
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
-};
-
-// @desc    Get my payments (for developers)
-// @route   GET /api/payments/developer/my
-// @access  Private
-exports.getMyPayments = async (req, res) => {
-    try {
-        const payments = await DeveloperPayment.find({ developer: req.user.id })
-            .populate('project', 'name client')
-            .sort({ date: -1 });
-
-        const total = payments.reduce((sum, p) => sum + p.amount, 0);
-
-        res.status(200).json({
-            success: true,
-            count: payments.length,
-            total,
-            data: payments
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
-};
-
-// @desc    Add developer payment
-// @route   POST /api/payments/developer
-// @access  Private/Admin
-exports.addDeveloperPayment = async (req, res) => {
-    try {
-        const { project, developer, role, amount, date, note } = req.body;
-
-        // Get project details
-        const projectDoc = await Project.findById(project);
-        if (!projectDoc) {
-            return res.status(404).json({
-                success: false,
-                error: 'Project not found'
-            });
+        if (await ClientPayment.exists({ project: project._id, status: 'pending' }).session(session)) {
+            fail(409, 'Select an existing unpaid milestone instead of creating a duplicate receipt');
         }
-
-        // Get developer details
-        const User = require('../models/User.model');
-        const developerDoc = await User.findById(developer);
-        if (!developerDoc) {
-            return res.status(404).json({
-                success: false,
-                error: 'Developer not found'
-            });
+        const settled = await ClientPayment.find({ project: project._id, status: 'received' }).session(session);
+        if (settled.reduce((sum, record) => sum + minorUnits(record.amount), units) > minorUnits(project.totalAmount || 0)) {
+            fail(409, 'This receipt exceeds the agreed project price');
         }
+        const [record] = await ClientPayment.create([{ project: project._id, projectName: project.name,
+            label: req.body.label || 'Other', amount: Number(units) / 100, date: paymentDate(req.body.date),
+            status: 'received', note: req.body.note, receivedBy: req.user._id, createdBy: req.user._id }], { session });
+        await audit(req, record, 'receipt-recorded', null, record.note, session);
+        return record;
+    });
+    res.status(201).json({ success: true, data: payment });
+});
 
-        const payment = await DeveloperPayment.create({
-            project,
-            projectName: projectDoc.name,
-            developer,
-            developerName: developerDoc.name,
-            role,
-            amount,
-            date: date || new Date(),
-            note,
-            status: 'paid',
-            createdBy: req.user.id
-        });
-
-        // Log activity
-        await Activity.create({
-            project,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `paid $${amount} to ${developerDoc.name}`,
-            icon: '💵',
-            type: 'payment'
-        });
-
-        res.status(201).json({
-            success: true,
-            data: payment
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
-};
-
-// @desc    Update developer payment
-// @route   PUT /api/payments/developer/:id
-// @access  Private/Admin
-exports.updateDeveloperPayment = async (req, res) => {
-    try {
-        let payment = await DeveloperPayment.findById(req.params.id);
-
-        if (!payment) {
-            return res.status(404).json({
-                success: false,
-                error: 'Payment not found'
-            });
+const updateStatus = (Model, receivedStatus) => handle(async (req, res) => {
+    const payment = await transaction(async session => {
+        const record = await Model.findById(validateId(req.params.id)).session(session);
+        if (!record) fail(404, 'Payment record not found');
+        await readProject(record.project, session);
+        if (Object.keys(req.body).some(field => !['status', 'date', 'note'].includes(field))) fail(400, 'Financial amounts and record ownership are immutable');
+        if (!['pending', receivedStatus, 'cancelled'].includes(req.body.status)) fail(400, 'Select a valid payment status');
+        if (!String(req.body.note || '').trim()) fail(400, 'A reason or payment reference is required');
+        if (record.status === 'cancelled') fail(409, 'Cancelled records cannot be changed; create a new corrective record');
+        if (record.status === receivedStatus && req.body.status === 'pending') fail(409, 'A confirmed payment cannot be silently reset to pending; cancel it with a reason');
+        const before = record.toObject();
+        record.status = req.body.status;
+        record.note = req.body.note;
+        if (record.status === receivedStatus) {
+            record.date = paymentDate(req.body.date);
+            if (Model === ClientPayment) record.receivedBy = req.user._id;
         }
+        await record.save({ session });
+        await audit(req, record, 'payment-status-changed', before, record.note, session);
+        return record;
+    });
+    res.json({ success: true, data: payment });
+});
 
-        payment = await DeveloperPayment.findByIdAndUpdate(req.params.id, req.body, {
-            new: true,
-            runValidators: true
-        });
+exports.updateClientPayment = updateStatus(ClientPayment, 'received');
+exports.updateDeveloperPayment = updateStatus(DeveloperPayment, 'paid');
 
-        res.status(200).json({
-            success: true,
-            data: payment
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
-};
+const cancel = Model => handle(async (req, res) => {
+    fail(405, 'Financial records cannot be deleted. Cancel the record with a reason to preserve its audit history.');
+});
+exports.deleteClientPayment = cancel(ClientPayment);
+exports.deleteDeveloperPayment = cancel(DeveloperPayment);
 
-// @desc    Delete developer payment
-// @route   DELETE /api/payments/developer/:id
-// @access  Private/Admin
-exports.deleteDeveloperPayment = async (req, res) => {
-    try {
-        const payment = await DeveloperPayment.findById(req.params.id);
+exports.sendOverdueNotice = handle(async (req, res) => {
+    const payment = await ClientPayment.findById(validateId(req.params.id));
+    if (!payment) fail(404, 'Payment record not found');
+    const project = await readProject(payment.project);
+    if (payment.status !== 'pending' || !isOverdue(payment.dueDate)) fail(409, 'This milestone is not overdue');
+    if (!project.clientAccess?.clientEmail) fail(400, 'No client email is configured');
+    const notification = await sendPaymentOverdueEmail(project.clientAccess.clientEmail,
+        project.clientAccess.clientName || project.client, payment.toObject(), { id: project._id, name: project.name });
+    res.json({ success: true, notification, message: 'Reminder queued for delivery' });
+});
 
-        if (!payment) {
-            return res.status(404).json({
-                success: false,
-                error: 'Payment not found'
-            });
-        }
+exports.getDeveloperPaymentsByProject = handle(async (req, res) => {
+    const payments = await DeveloperPayment.find({ project: validateId(req.params.projectId) }).populate('developer', 'name email').sort({ date: -1 });
+    const total = payments.filter(payment => payment.status === 'paid').reduce((sum, payment) => sum + minorUnits(payment.amount), 0n);
+    res.json({ success: true, count: payments.length, total: Number(total) / 100, data: payments });
+});
 
-        await payment.deleteOne();
+exports.getMyPayments = handle(async (req, res) => {
+    const payments = await DeveloperPayment.find({ developer: req.user._id }).sort({ date: -1 });
+    res.json({ success: true, count: payments.length, data: payments });
+});
 
-        res.status(200).json({
-            success: true,
-            data: {}
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
-};
+exports.addDeveloperPayment = handle(async (req, res) => {
+    const payment = await transaction(async session => {
+        const project = await readProject(req.body.project, session);
+        const developer = await User.findById(validateId(req.body.developer)).session(session);
+        if (!developer?.isActive || !project.team.some(member => getId(member.user) === getId(developer))) fail(400, 'Select an active project team member');
+        const units = minorUnits(req.body.amount);
+        if (units <= 0n) fail(400, 'Payout amount must be positive');
+        const [record] = await DeveloperPayment.create([{ project: project._id, projectName: project.name,
+            developer: developer._id, developerName: developer.name, role: req.body.role || '',
+            amount: Number(units) / 100, date: paymentDate(req.body.date), note: req.body.note,
+            status: 'paid', createdBy: req.user._id }], { session });
+        await audit(req, record, 'payout-recorded', null, record.note, session);
+        return record;
+    });
+    res.status(201).json({ success: true, data: payment });
+});
 
-// @desc    Get payment stats for a developer
-// @route   GET /api/payments/developer/:developerId/stats
-// @access  Private
-exports.getDeveloperPaymentStats = async (req, res) => {
-    try {
-        const developerId = req.params.developerId || req.user.id;
-
-        // Check authorization
-        if (req.user.role === 'developer' && developerId !== req.user.id) {
-            return res.status(403).json({
-                success: false,
-                error: 'Not authorized'
-            });
-        }
-
-        const payments = await DeveloperPayment.find({ developer: developerId });
-
-        const total = payments.reduce((sum, p) => sum + p.amount, 0);
-
-        // Group by project
-        const byProject = {};
-        payments.forEach(p => {
-            if (!byProject[p.projectName]) {
-                byProject[p.projectName] = 0;
-            }
-            byProject[p.projectName] += p.amount;
-        });
-
-        res.status(200).json({
-            success: true,
-            data: {
-                total,
-                count: payments.length,
-                byProject
-            }
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
-};
+exports.getDeveloperPaymentStats = handle(async (req, res) => {
+    const payments = await DeveloperPayment.find({ developer: validateId(req.params.developerId), status: 'paid' });
+    const byProject = {};
+    for (const payment of payments) byProject[payment.projectName] = (byProject[payment.projectName] || 0) + Number(payment.amount);
+    res.json({ success: true, data: { total: Number(payments.reduce((sum, payment) => sum + minorUnits(payment.amount), 0n)) / 100,
+        count: payments.length, byProject } });
+});

@@ -25,6 +25,7 @@ const DocumentSchema = new mongoose.Schema({
         enum: ['draft', 'final', 'approved', 'sent'],
         default: 'draft'
     },
+    visibility: { type: String, enum: ['internal', 'client'], default: 'internal' },
     content: {
         type: String,
         default: ''

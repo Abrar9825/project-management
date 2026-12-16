@@ -3,44 +3,20 @@ const { Activity, Remark } = require('../models/Activity.model');
 const { ClientPayment } = require('../models/Payment.model');
 const AutomationEngine = require('../services/automationEngine');
 const { sendProjectCreatedEmail, sendStageCompletionEmail, sendAssetRequestEmail } = require('../services/emailService');
+const { projectScope, serializeProject, pick, fail, getId, canManageProject, canViewQuote } = require('../services/accessPolicy');
+const { normalizeTeam } = require('../services/teamService');
+const Task = require('../models/Task.model');
+const User = require('../models/User.model');
 
 // Default stages template
-const defaultStages = [
-    { name: 'Requirement', status: 'pending', type: 'checklist', icon: '📋', order: 1, gradient: 'stage-gradient-1', items: [
-        { text: 'Gather client requirements', done: false },
-        { text: 'Create requirement document', done: false },
-        { text: 'Get client approval', done: false },
-        { text: 'Define technical specifications', done: false }
-    ]},
-    { name: 'Design', status: 'pending', type: 'checklist', icon: '🎨', order: 2, gradient: 'stage-gradient-2', items: [
-        { text: 'Create wireframes', done: false },
-        { text: 'Design UI mockups', done: false },
-        { text: 'Create design system', done: false },
-        { text: 'Get design approval', done: false }
-    ]},
-    { name: 'Frontend', status: 'pending', type: 'development', icon: '💻', order: 3, gradient: 'stage-gradient-3' },
-    { name: 'Backend', status: 'pending', type: 'development', icon: '⚙️', order: 4, gradient: 'stage-gradient-4' },
-    { name: 'QA Testing', status: 'pending', type: 'checklist', icon: '🔍', order: 5, gradient: 'stage-gradient-5', items: [
-        { text: 'Create test cases', done: false },
-        { text: 'Functional testing', done: false },
-        { text: 'Performance testing', done: false },
-        { text: 'Security testing', done: false },
-        { text: 'UAT with client', done: false }
-    ]},
-    { name: 'Hosting & Deployment', status: 'pending', type: 'hosting', icon: '☁️', order: 6, gradient: 'stage-gradient-6' },
-    { name: 'Delivery', status: 'pending', type: 'delivery', icon: '🚀', order: 7, gradient: 'stage-gradient-7', deliveries: [
-        { name: 'Beta Release', approved: false },
-        { name: 'Final Release', approved: false },
-        { name: 'Production Deploy', approved: false }
-    ]}
-];
+const defaultStages = require('../services/projectDefaults');
 
 // @desc    Get all projects
 // @route   GET /api/projects
 // @access  Private/Admin/SubAdmin
 exports.getProjects = async (req, res) => {
     try {
-        let query = {};
+        let query = { $and: [projectScope(req.user), req.query.archived === 'true' ? { isActive: false } : { isActive: { $ne: false } }] };
 
         // Filter by status
         if (req.query.status) {
@@ -65,7 +41,7 @@ exports.getProjects = async (req, res) => {
         res.status(200).json({
             success: true,
             count: projects.length,
-            data: projects
+            data: projects.map(project => serializeProject(project, req.user))
         });
     } catch (err) {
         res.status(500).json({
@@ -94,7 +70,7 @@ exports.getProject = async (req, res) => {
 
         res.status(200).json({
             success: true,
-            data: project
+            data: serializeProject(project, req.user)
         });
     } catch (err) {
         res.status(500).json({
@@ -107,140 +83,62 @@ exports.getProject = async (req, res) => {
 // @desc    Create project
 // @route   POST /api/projects
 // @access  Private/Admin
-exports.createProject = async (req, res) => {
+exports.createProject = async (req, res, next) => {
+    let session;
     try {
-        const {
-            name,
-            client,
-            clientEmail,
-            type,
-            priority,
-            startDate,
-            dueDate,
-            team,
-            totalAmount,
-            advancePercent,
-            milestones,
-            advanceDueDate,
-            milestoneDueDate,
-            description
-        } = req.body;
-
-        // Create project with default stages
-        const project = await Project.create({
-            name,
-            client,
-            type,
-            priority,
-            startDate: startDate || new Date(),
-            dueDate,
-            team,
-            totalAmount,
-            advancePercent,
-            milestones,
-            advanceDueDate: advanceDueDate || 1,
-            milestoneDueDate: milestoneDueDate || 15,
-            description,
-            stages: defaultStages,
-            createdBy: req.user.id,
-            clientAccess: {
-                enabled: !!clientEmail,
-                clientName: client,
-                clientEmail: clientEmail || ''
-            }
-        });
-
-        // Auto-create client payment records with DUE DATES
-        if (totalAmount && totalAmount > 0) {
-            const advPct = advancePercent || 25;
-            const numMilestones = milestones || 3;
-            const advanceAmount = Math.round(totalAmount * advPct / 100);
-            const remaining = totalAmount - advanceAmount;
-            const milestoneAmount = Math.round(remaining / numMilestones);
-
-            // Prepare due dates
-            const advanceDueDays = advanceDueDate || 1;
-            const milestoneDueDays = milestoneDueDate || 15;
-            const projectDuration = dueDate ? Math.ceil((new Date(dueDate) - new Date(startDate || Date.now())) / (1000 * 60 * 60 * 24)) : 90;
-            const daysPerMilestone = Math.ceil(projectDuration / numMilestones);
-
-            const paymentRecords = [];
-            
-            // Advance payment - due in X days
-            const advanceDueDate_val = new Date();
-            advanceDueDate_val.setDate(advanceDueDate_val.getDate() + advanceDueDays);
-            paymentRecords.push({
-                project: project._id,
-                projectName: project.name,
-                label: 'Advance Payment',
-                amount: advanceAmount,
-                status: 'pending',
-                dueDate: advanceDueDate_val,
-                createdBy: req.user.id
-            });
-            
-            // Milestone payments
-            const milestoneLabels = ['1st Milestone', '2nd Milestone', '3rd Milestone', '4th Milestone', '5th Milestone'];
-            for (let i = 0; i < numMilestones; i++) {
-                const isLast = (i === numMilestones - 1);
-                const amt = isLast ? (remaining - milestoneAmount * (numMilestones - 1)) : milestoneAmount;
-                
-                // Calculate due date: milestone start + grace days
-                const milestoneDueDate_val = new Date();
-                milestoneDueDate_val.setDate(milestoneDueDate_val.getDate() + daysPerMilestone * (i + 1) + milestoneDueDays);
-                
-                paymentRecords.push({
-                    project: project._id,
-                    projectName: project.name,
-                    label: milestoneLabels[i] || 'Final Payment',
-                    amount: amt,
-                    status: 'pending',
-                    dueDate: milestoneDueDate_val,
-                    createdBy: req.user.id
-                });
-            }
-            await ClientPayment.insertMany(paymentRecords);
+        const financialKeys = ['advancePercent', 'milestones', 'advanceDueDate', 'milestoneDueDate', 'paymentTerms', 'paymentMedium', 'milestonesData'];
+        if (req.user.role !== 'admin' && financialKeys.some(key => Object.prototype.hasOwnProperty.call(req.body, key))) {
+            fail(403, 'Only an admin can manage payment schedules');
         }
-
-        // Log activity
-        await Activity.create({
-            project: project._id,
-            user: req.user.id,
-            userName: req.user.name,
-            action: 'created the project with auto-calculated payment due dates',
-            icon: '🚀',
-            type: 'general'
-        });
-
-        // Send email to client if email was provided
-        if (clientEmail) {
-            sendProjectCreatedEmail(clientEmail, client, {
-                name,
-                type,
-                priority,
-                dueDate,
-                startDate: startDate,
-                totalAmount,
-                description
-            }).catch(err => console.error('Email send error:', err.message));
+        const data = pick(req.body, ['name', 'client', 'type', 'priority', 'startDate', 'dueDate', 'description', 'scopeOfWork',
+            'deliverables', 'totalAmount', ...(req.user.role === 'admin' ? financialKeys : [])]);
+        require('../services/paymentSchedule').minorUnits(data.totalAmount || 0);
+        data.startDate ||= new Date();
+        if (data.dueDate && new Date(data.dueDate) < new Date(data.startDate)) fail(400, 'The due date must be on or after the start date');
+        const requestedTeam = Array.isArray(req.body.team) ? [...req.body.team] : [];
+        if (req.user.role === 'subadmin' && !requestedTeam.some(member => member.role === 'Project Manager' && getId(member.user) === getId(req.user))) {
+            requestedTeam.push({ user: req.user._id, role: 'Project Manager' });
         }
-
-        res.status(201).json({
-            success: true,
-            data: project
+        const safeTeam = await normalizeTeam(requestedTeam, req.user);
+        const email = String(req.body.clientEmail || '').trim().toLowerCase();
+        if (email && !/^[^\s@]+\@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid client email');
+        const clientUser = email ? await User.findOne({ email, role: 'client', isActive: true }) : null;
+        session = await require('mongoose').startSession();
+        let project;
+        await session.withTransaction(async () => {
+            [project] = await Project.create([{ ...data, team: safeTeam, stages: defaultStages, createdBy: req.user._id,
+                clientAccess: { enabled: !!clientUser, users: clientUser ? [clientUser._id] : [], clientName: data.client, clientEmail: email }
+            }], { session });
+            if (req.user.role === 'admin' && Number(project.totalAmount) > 0) {
+                const rows = require('../services/paymentSchedule').buildSchedule(project, req.user._id);
+                await ClientPayment.create(rows, { session, ordered: true });
+                await require('../models/FinancialEvent.model').create([{ project: project._id, actor: req.user._id,
+                    kind: 'schedule-created', after: rows, reason: 'Initial project payment schedule' }], { session });
+            }
+            await Activity.create([{ project: project._id, user: req.user._id, userName: req.user.name,
+                action: 'created the project', type: 'general' }], { session });
         });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
+        let notification;
+        if (email) {
+            try {
+                notification = await sendProjectCreatedEmail(email, data.client, { ...data, id: project._id });
+            } catch {
+                notification = { status: 'failed', queued: false };
+            }
+        }
+        res.status(201).json({ success: true, data: serializeProject(project, req.user), notification });
+    } catch (error) {
+        next(error);
+    } finally {
+        if (session) await session.endSession();
     }
 };
 
 // @desc    Update project
 // @route   PUT /api/projects/:id
 // @access  Private/Admin
-exports.updateProject = async (req, res) => {
+exports.updateProject = async (req, res, next) => {
+    let session;
     try {
         let project = await Project.findById(req.params.id);
 
@@ -251,19 +149,71 @@ exports.updateProject = async (req, res) => {
             });
         }
 
-        project = await Project.findByIdAndUpdate(req.params.id, req.body, {
-            new: true,
-            runValidators: true
-        });
-
-        // Log activity
-        await Activity.create({
-            project: project._id,
-            user: req.user.id,
-            userName: req.user.name,
-            action: 'updated project details',
-            icon: '✏️',
-            type: 'general'
+        const operationalFields = ['name', 'client', 'type', 'priority', 'dueDate', 'startDate', 'description', 'scopeOfWork', 'deliverables', 'communicationChannels', 'team'];
+        const adminFields = [...operationalFields, 'mode', 'isActive', 'clientAccess', 'totalAmount', 'advancePercent', 'milestones', 'advanceDueDate', 'milestoneDueDate', 'paymentTerms', 'paymentMedium', 'latePaymentPolicy', 'milestonesData'];
+        const allowedFields = req.user.role === 'admin' ? adminFields : [...operationalFields, ...(canViewQuote(req.user, project) ? ['totalAmount'] : [])];
+        const unsupported = Object.keys(req.body).filter(key => !allowedFields.includes(key));
+        if (unsupported.length) return res.status(403).json({ success: false, error: 'You cannot update these project fields: ' + unsupported.join(', ') });
+        const changes = pick(req.body, allowedFields);
+        if (changes.team) {
+            changes.team = await normalizeTeam(changes.team, req.user, project);
+            const removed = project.team.filter(member => !changes.team.some(nextMember =>
+                getId(nextMember.user) === getId(member.user) && nextMember.role === member.role));
+            if (removed.length && await Task.exists({ project: project._id, isActive: { $ne: false }, status: { $ne: 'completed' },
+                $or: removed.map(member => ({ assignee: member.user, role: member.role === 'QA Engineer' ? { $in: ['QA', 'QA Engineer'] } : member.role })) })) {
+                return res.status(409).json({ success: false, error: 'Reassign open tasks before removing these project memberships' });
+            }
+            if (req.user.role !== 'admin' && getId(project.createdBy) !== getId(req.user) &&
+                !changes.team.some(member => getId(member.user) === getId(req.user) && member.role === 'Project Manager')) {
+                return res.status(403).json({ success: false, error: 'Only an admin can remove your project manager assignment' });
+            }
+        }
+        if (changes.clientAccess) {
+            const access = pick(changes.clientAccess, ['enabled', 'users', 'clientName', 'clientEmail', 'allowedStages']);
+            const clients = await User.find({ _id: { $in: access.users || [] }, role: 'client', isActive: true }).select('_id email');
+            if (clients.length !== new Set((access.users || []).map(getId)).size || (access.enabled && !clients.length)) {
+                return res.status(400).json({ success: false, error: 'Bind at least one active client account before enabling client access' });
+            }
+            if (access.clientEmail && !clients.some(client => client.email.toLowerCase() === access.clientEmail.toLowerCase())) {
+                return res.status(400).json({ success: false, error: 'Client email must match a bound client account' });
+            }
+            changes.clientAccess = access;
+        }
+        if (changes.dueDate && new Date(changes.dueDate) < new Date(changes.startDate || project.startDate)) {
+            return res.status(400).json({ success: false, error: 'The due date must be on or after the start date' });
+        }
+        const { minorUnits, buildSchedule } = require('../services/paymentSchedule');
+        if (changes.totalAmount !== undefined) minorUnits(changes.totalAmount);
+        session = await require('mongoose').startSession();
+        await session.withTransaction(async () => {
+            const current = await Project.findById(req.params.id).session(session);
+            const before = current.toObject();
+            if (changes.team) {
+                const removed = current.team.filter(member => !changes.team.some(nextMember =>
+                    getId(nextMember.user) === getId(member.user) && nextMember.role === member.role));
+                if (removed.length && await Task.exists({ project: current._id, isActive: { $ne: false }, status: { $ne: 'completed' },
+                    $or: removed.map(member => ({ assignee: member.user, role: member.role === 'QA Engineer' ? { $in: ['QA', 'QA Engineer'] } : member.role })) }).session(session)) {
+                    fail(409, 'Reassign open tasks before removing these project memberships');
+                }
+            }
+            const quoteChanged = changes.totalAmount !== undefined && minorUnits(changes.totalAmount) !== minorUnits(current.totalAmount || 0);
+            const scheduleFields = ['advancePercent', 'milestones', 'advanceDueDate', 'milestoneDueDate', 'milestonesData'];
+            if ((quoteChanged || scheduleFields.some(field => changes[field] !== undefined)) &&
+                await ClientPayment.exists({ project: current._id }).session(session)) {
+                fail(409, 'The agreed financial schedule is locked once a ledger exists. Preserve existing financial history.');
+            }
+            Object.assign(current, changes);
+            if (Number(current.totalAmount) > 0 && (quoteChanged || scheduleFields.some(field => changes[field] !== undefined))) {
+                buildSchedule(current, req.user._id);
+            }
+            await current.save({ session });
+            if (quoteChanged) await require('../models/FinancialEvent.model').create([{
+                project: current._id, actor: req.user._id, kind: 'quote-changed',
+                before: { totalAmount: before.totalAmount }, after: { totalAmount: current.totalAmount }, reason: 'Project quote updated'
+            }], { session });
+            await Activity.create([{ project: current._id, user: req.user._id, userName: req.user.name,
+                action: 'updated project details', type: 'general' }], { session });
+            project = current;
         });
 
         res.status(200).json({
@@ -271,10 +221,9 @@ exports.updateProject = async (req, res) => {
             data: project
         });
     } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
+        next(err);
+    } finally {
+        if (session) await session.endSession();
     }
 };
 
@@ -292,7 +241,9 @@ exports.deleteProject = async (req, res) => {
             });
         }
 
-        await project.deleteOne();
+        project.isActive = false;
+        await project.save();
+        await Activity.create({ project: project._id, user: req.user.id, userName: req.user.name, action: 'archived the project', type: 'general' });
 
         res.status(200).json({
             success: true,
@@ -309,85 +260,45 @@ exports.deleteProject = async (req, res) => {
 // @desc    Update project stage
 // @route   PUT /api/projects/:id/stages/:stageId
 // @access  Private/Admin/SubAdmin
-exports.updateStage = async (req, res) => {
+exports.updateStage = async (req, res, next) => {
     try {
-        console.log('📍 updateStage called - ProjectID:', req.params.id, 'StageID:', req.params.stageId, 'Body:', req.body);
-        const project = await Project.findById(req.params.id);
-
-        if (!project) {
-            console.log('❌ Project not found');
-            return res.status(404).json({
-                success: false,
-                error: 'Project not found'
+        const project = req.project;
+        const stage = project.stages.id(req.params.stageId);
+        if (!stage) fail(404, 'Stage not found');
+        if (stage.approved) fail(409, 'Approved stages cannot be edited');
+        const allowedFields = ['status', 'health', 'repoUrl', 'liveUrl', 'linkedBackend', 'hostingProvider', 'domainUrl', 'sslStatus',
+            'summary', 'assigned', 'assignedMembers', 'deadline', 'figmaUrl', 'requirementDocUrl', 'clientLiveUrl'];
+        if (Object.keys(req.body).some(field => !allowedFields.includes(field))) fail(400, 'Unsupported stage fields');
+        const changes = pick(req.body, allowedFields);
+        if (changes.status && !['pending', 'in-progress', 'blocked', 'waiting-client'].includes(changes.status)) {
+            fail(400, 'Complete this stage through the review and approval workflow');
+        }
+        const { safeUrl } = require('../config/publicUrl');
+        for (const field of ['repoUrl', 'liveUrl', 'domainUrl', 'figmaUrl', 'requirementDocUrl', 'clientLiveUrl']) {
+            if (changes[field] && !safeUrl(changes[field])) fail(400, 'Stage links must use HTTP or HTTPS');
+        }
+        if (changes.assigned) {
+            const member = project.team.find(member => getId(member.user) === getId(changes.assigned));
+            if (!member) fail(400, 'Assign this stage to a project member');
+            changes.assignedName = member.name;
+        }
+        if (changes.assignedMembers) {
+            if (!Array.isArray(changes.assignedMembers)) fail(400, 'Select project team members');
+            changes.assignedMembers = changes.assignedMembers.map(assignment => {
+                const member = project.team.find(member => getId(member.user) === getId(assignment.user) && member.role === assignment.role);
+                if (!member) fail(400, 'Stage assignees must belong to this project and discipline');
+                return { user: member.user, name: member.name, role: member.role };
             });
         }
-
-        // Find stage by ID (handle both string and ObjectId formats)
-        const stage = project.stages.find(s => {
-            const match = s._id.toString() === req.params.stageId || s.id === req.params.stageId;
-            if (match) console.log('✅ Stage found:', s.name, 'Current status:', s.status);
-            return match;
-        });
-
-        if (!stage) {
-            console.log('❌ Stage not found. Available stages:', project.stages.map(s => ({ name: s.name, id: s._id.toString() })));
-            return res.status(404).json({
-                success: false,
-                error: 'Stage not found'
-            });
-        }
-
-        // Update stage fields - use set() for proper Mongoose dirty tracking
-        console.log('📝 Updating stage with:', req.body);
-        const allowedFields = ['status', 'health', 'approved', 'repoUrl', 'liveUrl', 'linkedBackend', 'hostingProvider', 'domainUrl', 'sslStatus', 'summary', 'assigned', 'assignedName', 'deadline', 'deliveries', 'clientVisible', 'linkedPaymentMilestone'];
-        for (const key of Object.keys(req.body)) {
-            if (allowedFields.includes(key)) {
-                stage[key] = req.body[key];
-            }
-        }
-        project.markModified('stages');
-        console.log('✏️ Stage after update:', { name: stage.name, status: stage.status, health: stage.health });
-
-        // Update current stage if this is now in progress
-        if (req.body.status === 'in-progress') {
-            project.currentStage = stage.name;
-        }
-
+        Object.assign(stage, changes);
+        if (changes.status === 'in-progress') project.currentStage = stage.name;
+        if (stage.approvalWorkflow?.submittedAt) stage.approvalWorkflow = {};
         await project.save();
-        console.log('💾 Project saved successfully');
-
-        // Log activity
-        await Activity.create({
-            project: project._id,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `updated ${stage.name} stage`,
-            icon: '📋',
-            type: 'stage'
-        });
-
-        // ── Stage completion email → notify client ──────────────────────
-        if (req.body.status === 'completed' && project.clientAccess?.clientEmail) {
-            sendStageCompletionEmail(
-                project.clientAccess.clientEmail,
-                project.clientAccess.clientName || project.client,
-                { name: stage.name, icon: stage.icon, summary: stage.summary },
-                { name: project.name, id: project._id }
-            ).catch(e => console.error('Email error (stage-completion):', e.message));
-        }
-        // ────────────────────────────────────────────────────────────────
-
-        console.log('✅ updateStage success - returning updated project');
-        res.status(200).json({
-            success: true,
-            data: project
-        });
-    } catch (err) {
-        console.error('❌ updateStage error:', err);
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
+        await Activity.create({ project: project._id, user: req.user.id, userName: req.user.name,
+            action: 'updated ' + stage.name + ' stage', type: 'stage' });
+        res.json({ success: true, data: serializeProject(project, req.user) });
+    } catch (error) {
+        next(error);
     }
 };
 
@@ -424,7 +335,10 @@ exports.updateStageItem = async (req, res) => {
             });
         }
 
+        if (stage.approved) return res.status(409).json({ success: false, error: 'Approved stages cannot be edited' });
+        if (typeof req.body.done !== 'boolean') return res.status(400).json({ success: false, error: 'Checklist state must be true or false' });
         item.done = req.body.done;
+        if (stage.approvalWorkflow?.submittedAt) stage.approvalWorkflow = {};
         await project.save();
 
         res.status(200).json({
@@ -479,7 +393,7 @@ exports.addActivity = async (req, res) => {
 // @access  Private
 exports.getActivities = async (req, res) => {
     try {
-        const activities = await Activity.find({ project: req.params.id })
+        const activities = await Activity.find({ project: req.params.id, ...(req.user.role === 'admin' ? {} : { type: { $ne: 'payment' } }) })
             .populate('user', 'name')
             .sort({ createdAt: -1 })
             .limit(50);
@@ -655,7 +569,6 @@ exports.computeBlockers = async (req, res) => {
             });
         }
 
-        await project.save();
 
         res.status(200).json({ success: true, data: stageBlockers });
     } catch (err) {
@@ -667,138 +580,17 @@ exports.computeBlockers = async (req, res) => {
 // @desc    Submit stage for approval
 // @route   PUT /api/projects/:id/stages/:stageId/submit-approval
 // @access  Private/SubAdmin+
-exports.submitStageForApproval = async (req, res) => {
-    try {
-        const project = await Project.findById(req.params.id);
-        if (!project) return res.status(404).json({ success: false, error: 'Project not found' });
-
-        const stage = project.stages.find(s => s._id.toString() === req.params.stageId || s.id === req.params.stageId);
-        if (!stage) return res.status(404).json({ success: false, error: 'Stage not found' });
-
-        stage.approvalWorkflow = {
-            submittedBy: req.user.id,
-            submittedByName: req.user.name,
-            submittedAt: new Date(),
-            subadminReview: { status: 'pending' },
-            adminApproval: { status: 'pending' }
-        };
-
-        await project.save();
-
-        await Activity.create({
-            project: project._id,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `submitted ${stage.name} Stage for approval`,
-            icon: '📤',
-            type: 'stage'
-        });
-
-        res.status(200).json({ success: true, data: project });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
-};
+exports.submitStageForApproval = require('../services/stageWorkflow').submit;
 
 // @desc    SubAdmin review stage
 // @route   PUT /api/projects/:id/stages/:stageId/subadmin-review
 // @access  Private/SubAdmin+
-exports.subadminReviewStage = async (req, res) => {
-    try {
-        const project = await Project.findById(req.params.id);
-        if (!project) return res.status(404).json({ success: false, error: 'Project not found' });
-
-        const stage = project.stages.find(s => s._id.toString() === req.params.stageId || s.id === req.params.stageId);
-        if (!stage) return res.status(404).json({ success: false, error: 'Stage not found' });
-
-        if (!stage.approvalWorkflow || !stage.approvalWorkflow.submittedAt) {
-            return res.status(400).json({ success: false, error: 'Stage has not been submitted for approval' });
-        }
-
-        stage.approvalWorkflow.subadminReview = {
-            status: req.body.status || 'approved',
-            reviewedBy: req.user.id,
-            reviewedByName: req.user.name,
-            reviewedAt: new Date(),
-            comment: req.body.comment || ''
-        };
-
-        await project.save();
-
-        await Activity.create({
-            project: project._id,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `${req.body.status || 'approved'} ${stage.name} Stage (SubAdmin review)`,
-            icon: req.body.status === 'rejected' ? '❌' : '✅',
-            type: 'stage'
-        });
-
-        res.status(200).json({ success: true, data: project });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
-};
+exports.subadminReviewStage = require('../services/stageWorkflow').review;
 
 // @desc    Admin final approval
 // @route   PUT /api/projects/:id/stages/:stageId/admin-approve
 // @access  Private/Admin
-exports.adminApproveStage = async (req, res) => {
-    try {
-        const project = await Project.findById(req.params.id);
-        if (!project) return res.status(404).json({ success: false, error: 'Project not found' });
-
-        const stage = project.stages.find(s => s._id.toString() === req.params.stageId || s.id === req.params.stageId);
-        if (!stage) return res.status(404).json({ success: false, error: 'Stage not found' });
-
-        if (!stage.approvalWorkflow || 
-            !stage.approvalWorkflow.subadminReview || 
-            stage.approvalWorkflow.subadminReview.status !== 'approved') {
-            return res.status(400).json({ success: false, error: 'SubAdmin review must be approved first' });
-        }
-
-        stage.approvalWorkflow.adminApproval = {
-            status: req.body.status || 'approved',
-            approvedBy: req.user.id,
-            approvedByName: req.user.name,
-            approvedAt: new Date(),
-            comment: req.body.comment || ''
-        };
-
-        if (req.body.status === 'approved' || !req.body.status) {
-            stage.approved = true;
-            stage.status = 'completed';
-
-            // Auto-move to next stage
-            const currentOrder = stage.order;
-            const nextStage = project.stages.find(s => s.order === currentOrder + 1);
-            if (nextStage && nextStage.status === 'pending') {
-                nextStage.status = 'in-progress';
-                project.currentStage = nextStage.name;
-            }
-        }
-
-        await project.save();
-
-        await Activity.create({
-            project: project._id,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `${stage.name} Stage Approved by ${req.user.name} (Admin Final Approval)`,
-            icon: '🏆',
-            type: 'stage'
-        });
-
-        // AUTOMATION: Trigger stage approval automation
-        if (req.body.status === 'approved' || !req.body.status) {
-            await AutomationEngine.onStageApproved(project, stage, req.user);
-        }
-
-        res.status(200).json({ success: true, data: project });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
-};
+exports.adminApproveStage = require('../services/stageWorkflow').approve;
 
 // ==================== MAINTENANCE MODE ====================
 // @desc    Enter maintenance mode
@@ -860,14 +652,14 @@ exports.getProjectHealth = async (req, res) => {
         if (!project) return res.status(404).json({ success: false, error: 'Project not found' });
 
         const payments = await ClientPayment.find({ project: project._id });
-        const totalPayments = payments.reduce((sum, p) => sum + p.amount, 0);
+        const totalPayments = payments.filter(payment => payment.status !== 'cancelled').reduce((sum, payment) => sum + payment.amount, 0);
         const receivedPayments = payments.filter(p => p.status === 'received').reduce((sum, p) => sum + p.amount, 0);
         const pendingPayments = payments.filter(p => p.status === 'pending');
 
         // Check for overdue payments
         const overduePayments = pendingPayments.filter(p => {
-            if (!p.date) return false;
-            return new Date(p.date) < new Date();
+            if (!p.dueDate) return false;
+            return new Date(p.dueDate) < new Date();
         });
 
         // Payment health
@@ -930,16 +722,6 @@ exports.getProjectHealth = async (req, res) => {
             overduePaymentsExist: overduePayments.length > 0
         };
 
-        // Save health to project
-        project.health = health;
-        await project.save();
-
-        // Auto-pause if overdue payments
-        if (overduePayments.length > 0 && project.mode === 'active') {
-            project.mode = 'paused';
-            await project.save();
-        }
-
         res.status(200).json({ success: true, data: health });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
@@ -950,53 +732,34 @@ exports.getProjectHealth = async (req, res) => {
 // @desc    Add asset request to a stage
 // @route   POST /api/projects/:id/stages/:stageId/asset-requests
 // @access  Private/Admin/SubAdmin
-exports.addAssetRequest = async (req, res) => {
+exports.addAssetRequest = async (req, res, next) => {
+    let session;
+    let project;
     try {
-        const project = await Project.findById(req.params.id);
-        if (!project) return res.status(404).json({ success: false, error: 'Project not found' });
-
-        const stage = project.stages.find(s => s._id.toString() === req.params.stageId || s.id === req.params.stageId);
-        if (!stage) return res.status(404).json({ success: false, error: 'Stage not found' });
-
-        const { label, type, note } = req.body;
-
-        if (!stage.assetRequests) stage.assetRequests = [];
-        stage.assetRequests.push({
-            label: label || 'Client Asset',
-            type: type || 'other',
-            status: 'pending',
-            note: note || '',
-            requestedAt: new Date()
+        if (!String(req.body.label || '').trim()) fail(400, 'An asset request needs a label');
+        session = await require('mongoose').startSession();
+        await session.withTransaction(async () => {
+            project = await Project.findById(req.params.id).session(session);
+            const stage = project.stages.id(req.params.stageId);
+            if (!stage) fail(404, 'Stage not found');
+            if (stage.approved) fail(409, 'Approved stage assets cannot be changed');
+            stage.assetRequests.push({ label: String(req.body.label).trim(), type: req.body.type || 'other',
+                status: 'pending', note: req.body.note || '', requestedAt: new Date() });
+            const asset = stage.assetRequests[stage.assetRequests.length - 1];
+            await project.save({ session });
+            await Activity.create([{ project: project._id, user: req.user._id, userName: req.user.name,
+                action: 'requested "' + asset.label + '" for ' + stage.name, type: 'stage' }], { session });
+            if (stage.clientVisible && project.clientAccess?.enabled && project.clientAccess.clientEmail) {
+                await sendAssetRequestEmail(project.clientAccess.clientEmail, project.clientAccess.clientName || project.client,
+                    { label: asset.label, type: asset.type, note: asset.note }, { name: stage.name }, { id: project._id, name: project.name },
+                    { session, eventKey: 'asset-request:' + project._id + ':' + asset._id });
+            }
         });
-
-        await project.save();
-
-        await Activity.create({
-            project: project._id,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `requested "${label}" from client for ${stage.name} stage`,
-            icon: '📎',
-            type: 'stage'
-        });
-
-        // Send email to client
-        const clientEmail = project.clientAccess?.clientEmail || project.clientEmail;
-        const clientName = project.clientAccess?.clientName || project.client;
-        
-        if (clientEmail) {
-            await sendAssetRequestEmail(
-                clientEmail,
-                clientName || 'Client',
-                { label, type: type || 'other', note },
-                { name: stage.name },
-                { name: project.name }
-            );
-        }
-
-        res.status(200).json({ success: true, data: project });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
+        res.status(201).json({ success: true, data: serializeProject(project, req.user) });
+    } catch (error) {
+        next(error);
+    } finally {
+        if (session) await session.endSession();
     }
 };
 
@@ -1021,7 +784,12 @@ exports.updateAssetRequest = async (req, res) => {
             asset.status = 'received';
             asset.receivedAt = new Date();
         } else {
-            Object.assign(asset, req.body);
+            const allowedFields = req.user.role === 'client' ? ['note'] : ['label', 'type', 'note', 'status'];
+            if (req.user.role === 'client' && req.body.status && req.body.status !== 'received') {
+                return res.status(403).json({ success: false, error: 'Only the project manager can review assets' });
+            }
+            Object.assign(asset, pick(req.body, allowedFields));
+            if (req.user.role === 'client' && req.body.status === 'received') asset.status = 'received';
         }
 
         if (req.body.status === 'received') {
@@ -1042,12 +810,12 @@ exports.updateAssetRequest = async (req, res) => {
             project: project._id,
             user: req.user.id,
             userName: req.user.name,
-            action: `marked asset "${asset.label}" as ${req.body.status}`,
+            action: `marked asset "${asset.label}" as ${asset.status}`,
             icon: req.body.status === 'received' ? '✅' : '📎',
             type: 'stage'
         });
 
-        res.status(200).json({ success: true, data: project });
+        res.status(200).json({ success: true, data: asset });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -1178,7 +946,7 @@ exports.saveDescriptionSummary = async (req, res) => {
         const project = await Project.findByIdAndUpdate(
             req.params.id,
             { descriptionSummary: summary },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!project) return res.status(404).json({ success: false, error: 'Project not found' });
 
@@ -1203,7 +971,6 @@ exports.getClientView = async (req, res) => {
 
         // Filter stages to only client-visible ones (show all if none explicitly set)
         let filteredStages = project.stages.filter(s => s.clientVisible);
-        if (filteredStages.length === 0) filteredStages = project.stages; // fallback: show all
         const visibleStages = filteredStages
             .map(s => ({
                 name: s.name,
@@ -1232,7 +999,7 @@ exports.getClientView = async (req, res) => {
         // Client deliverables tracker
         const pendingFromClient = [];
         const completedByClient = [];
-        project.stages.forEach(stage => {
+        filteredStages.forEach(stage => {
             (stage.assetRequests || []).forEach(asset => {
                 if (asset.status === 'pending') pendingFromClient.push({ stageName: stage.name, stageId: stage._id, assetId: asset._id, label: asset.label, type: asset.type });
                 else if (asset.status === 'received') completedByClient.push({ stageName: stage.name, label: asset.label, receivedAt: asset.receivedAt, fileName: asset.fileName || '', fileUrl: asset.fileUrl || '' });
@@ -1241,7 +1008,7 @@ exports.getClientView = async (req, res) => {
 
         // Work blocker reasons
         const blockerReasons = [];
-        project.stages.forEach(stage => {
+        filteredStages.forEach(stage => {
             (stage.blockerReasons || []).forEach(b => {
                 blockerReasons.push({ stageName: stage.name, ...b });
             });
@@ -1338,6 +1105,7 @@ exports.getClientOverview = async (req, res) => {
             .populate('team.user', 'name email');
         if (!project) return res.status(404).json({ success: false, error: 'Project not found' });
 
+        const visibleStages = req.user.role === 'client' ? project.stages.filter(stage => stage.clientVisible) : project.stages;
         const payments = await ClientPayment.find({ project: project._id });
         const totalPayments = payments.reduce((sum, p) => sum + p.amount, 0);
         const receivedPayments = payments.filter(p => p.status === 'received').reduce((sum, p) => sum + p.amount, 0);
@@ -1346,7 +1114,7 @@ exports.getClientOverview = async (req, res) => {
         const now = new Date();
 
         // Build stage-by-stage overview with holder info
-        const stageOverview = project.stages.map(stage => {
+        const stageOverview = visibleStages.map(stage => {
             // Determine current holder based on stage state
             let holder = stage.currentHolder || 'agency';
             let holderReason = '';
@@ -1458,7 +1226,7 @@ exports.getClientOverview = async (req, res) => {
 
         // Timeline
         let timeline = [];
-        project.stages.forEach(stage => {
+        visibleStages.forEach(stage => {
             if (stage.holderHistory && stage.holderHistory.length > 0) {
                 stage.holderHistory.forEach(h => {
                     timeline.push({
@@ -1521,10 +1289,11 @@ exports.updateStageHolder = async (req, res) => {
         const stage = project.stages.find(s => s._id.toString() === req.params.stageId || s.id === req.params.stageId);
         if (!stage) return res.status(404).json({ success: false, error: 'Stage not found' });
 
+        if (stage.approved) return res.status(409).json({ success: false, error: 'Approved stages cannot change work owner' });
         const { holder, reason } = req.body;
-        const validHolders = ['agency', 'client', 'testing', 'review', 'completed', 'none'];
+        const validHolders = ['agency', 'client', 'testing', 'review', 'none'];
         if (!validHolders.includes(holder)) {
-            return res.status(400).json({ success: false, error: 'Invalid holder. Must be: agency, client, testing, review, completed, or none' });
+            return res.status(400).json({ success: false, error: 'Choose a work owner. Completion requires the approval workflow.' });
         }
 
         const now = new Date();

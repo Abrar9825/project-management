@@ -3,6 +3,7 @@ const Project = require('../models/Project.model');
 const { DeveloperPayment } = require('../models/Payment.model');
 const Task = require('../models/Task.model');
 const TimeLog = require('../models/TimeLog.model');
+const { projectScope } = require('../services/accessPolicy');
 
 const isAdminUser = (user) => user && user.role === 'admin';
 
@@ -36,7 +37,7 @@ exports.getUsers = async (req, res) => {
         const users = await User.find(query).sort({ createdAt: -1 });
 
         // Get project counts for each user
-        const projects = await Project.find({}, 'team');
+        const projects = await Project.find(projectScope(req.user), 'team');
         const projectCountMap = {};
         projects.forEach(project => {
             if (project.team && project.team.length > 0) {
@@ -102,6 +103,9 @@ exports.createUser = async (req, res) => {
     try {
         const { name, email, password, role, phone, designation, skills, hourlyRate } = req.body;
         const safeRole = role || 'developer';
+        if (req.user.role !== 'admin' && (req.body.hourlyRate !== undefined || req.body.hourRate !== undefined)) {
+            return res.status(403).json({ success: false, error: 'Only an admin can manage rates' });
+        }
 
         if (req.user.role === 'subadmin' && safeRole !== 'developer') {
             return res.status(403).json({
@@ -127,7 +131,7 @@ exports.createUser = async (req, res) => {
             phone,
             designation,
             skills,
-            hourlyRate,
+            hourRate: hourlyRate,
             createdBy: req.user.id
         });
 
@@ -149,6 +153,9 @@ exports.createUser = async (req, res) => {
 exports.updateUser = async (req, res) => {
     try {
         const { name, email, role, phone, designation, skills, isActive, hourlyRate } = req.body;
+        if (req.user.role !== 'admin' && (req.body.hourlyRate !== undefined || req.body.hourRate !== undefined)) {
+            return res.status(403).json({ success: false, error: 'Only an admin can manage rates' });
+        }
 
         let user = await User.findById(req.params.id);
 
@@ -182,13 +189,20 @@ exports.updateUser = async (req, res) => {
         }
 
         const updateData = {};
+        if (String(user._id) === String(req.user.id) && (isActive === false || (role && role !== user.role))) {
+            return res.status(403).json({ success: false, error: 'You cannot deactivate or change your own workspace role here' });
+        }
+        if (user.role === 'admin' && (isActive === false || (role && role !== 'admin')) &&
+            await User.countDocuments({ role: 'admin', isActive: true }) <= 1) {
+            return res.status(409).json({ success: false, error: 'The workspace must retain an active admin' });
+        }
 
         if (typeof name !== 'undefined') updateData.name = name;
         if (typeof email !== 'undefined') updateData.email = email;
         if (typeof phone !== 'undefined') updateData.phone = phone;
         if (typeof designation !== 'undefined') updateData.designation = designation;
         if (typeof skills !== 'undefined') updateData.skills = skills;
-        if (typeof hourlyRate !== 'undefined') updateData.hourlyRate = hourlyRate;
+        if (typeof hourlyRate !== 'undefined') updateData.hourRate = hourlyRate;
 
         if (req.user.role === 'admin') {
             if (typeof role !== 'undefined') updateData.role = role;
@@ -197,8 +211,8 @@ exports.updateUser = async (req, res) => {
             updateData.role = 'developer';
         }
 
-        user = await User.findByIdAndUpdate(req.params.id, updateData, {
-            new: true,
+        user = await User.findByIdAndUpdate(req.params.id, { $set: updateData, $inc: { tokenVersion: 1 } }, {
+            returnDocument: 'after',
             runValidators: true
         });
 
@@ -250,7 +264,10 @@ exports.deleteUser = async (req, res) => {
             });
         }
 
-        await user.deleteOne();
+        if (user.role === 'admin' && await User.countDocuments({ role: 'admin', isActive: true }) <= 1) {
+            return res.status(409).json({ success: false, error: 'The workspace must retain an active admin' });
+        }
+        await User.updateOne({ _id: user._id }, { $set: { isActive: false }, $inc: { tokenVersion: 1 } });
 
         res.status(200).json({
             success: true,
@@ -347,7 +364,7 @@ exports.getUserDetail = async (req, res) => {
         const userId = user._id;
         const userIdStr = String(userId);
 
-        const projectDocs = await Project.find({ 'team.user': userId })
+        const projectDocs = await Project.find({ $and: [{ 'team.user': userId }, projectScope(req.user)] })
             .select('name client type status progress currentStage dueDate team createdAt')
             .sort({ createdAt: -1 })
             .lean();
@@ -361,6 +378,8 @@ exports.getUserDetail = async (req, res) => {
             role: user.role,
             phone: user.phone,
             designation: user.designation,
+            skills: user.skills,
+            isActive: user.isActive,
             hourlyRate: user.hourlyRate || 0,
             createdAt: user.createdAt,
             projectCount,
@@ -384,6 +403,12 @@ exports.getUserDetail = async (req, res) => {
 
         // Subadmin gets only normal/basic info for users they created.
         if (!isAdminUser(req.user)) {
+            const visibleProjectIds = projectDocs.map(project => project._id);
+            const [tasksCompleted, timeStats] = await Promise.all([
+                Task.countDocuments({ project: { $in: visibleProjectIds }, assignee: userId, status: 'completed' }),
+                TimeLog.aggregate([{ $match: { project: { $in: visibleProjectIds }, user: userId } },
+                    { $group: { _id: null, duration: { $sum: '$duration' } } }])
+            ]);
             return res.status(200).json({
                 success: true,
                 data: {
@@ -394,10 +419,10 @@ exports.getUserDetail = async (req, res) => {
                         projectCount,
                         paymentsCount: 0,
                         totalPaid: 0,
-                        tasksCompleted: 0,
-                        totalHoursSeconds: 0
+                        tasksCompleted,
+                        totalHoursSeconds: timeStats[0]?.duration || 0
                     },
-                    projects: [],
+                    projects: projectDocs,
                     payments: [],
                     paymentBreakdown: [],
                     timeline: []
@@ -419,23 +444,14 @@ exports.getUserDetail = async (req, res) => {
                 .lean()
         ]);
 
-        let totalHoursSeconds = timeLogs.reduce((sum, log) => sum + (Number(log.duration) || 0), 0);
-        if (totalHoursSeconds === 0) {
-            tasks.forEach(task => {
-                if (task.startedAt && task.completedAt) {
-                    const span = Math.floor((new Date(task.completedAt) - new Date(task.startedAt)) / 1000);
-                    if (span > 0) {
-                        totalHoursSeconds += span;
-                    }
-                }
-            });
-        }
+        const totalHoursSeconds = timeLogs.reduce((sum, log) => sum + (Number(log.duration) || 0), 0);
 
-        const totalPaid = payments.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+        const totalPaid = payments.filter(payment => payment.status === 'paid').reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
         const tasksCompleted = tasks.filter(task => task.status === 'completed').length;
 
         const paymentBreakdownMap = {};
         payments.forEach(payment => {
+            if (payment.status !== 'paid') return;
             const projectName = payment.projectName || 'Unknown Project';
             if (!paymentBreakdownMap[projectName]) {
                 paymentBreakdownMap[projectName] = {
@@ -532,7 +548,8 @@ exports.getDevelopers = async (req, res) => {
     try {
         const developers = await User.find({ 
             role: 'developer', 
-            isActive: true 
+            isActive: true,
+            ...(req.user.role === 'subadmin' ? { createdBy: req.user._id } : {})
         }).select('name email designation skills');
 
         res.status(200).json({

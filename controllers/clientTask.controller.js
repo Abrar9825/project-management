@@ -19,7 +19,8 @@ exports.getClientTasks = async (req, res) => {
 // @route   POST /api/client-tasks/:projectId
 exports.createClientTask = async (req, res) => {
     try {
-        const { phase, description, assignedBy } = req.body;
+        const { phase, description } = req.body;
+        const assignedBy = req.user.role === 'client' ? 'client' : 'admin';
         if (!phase || !description) {
             return res.status(400).json({ success: false, error: 'Phase and description are required' });
         }
@@ -29,7 +30,7 @@ exports.createClientTask = async (req, res) => {
             phase,
             description,
             assignedBy: assignedBy || 'admin',
-            assignedByName: req.user ? req.user.name : (req.body.assignedByName || 'Client')
+            assignedByName: req.user.name
         });
 
         // ── Email notification ──────────────────────────────────────────

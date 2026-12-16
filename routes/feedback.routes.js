@@ -13,6 +13,8 @@ const {
 
 const { protect, adminOnly, adminSubadminOnly } = require('../middleware/auth.middleware');
 const { handleValidation } = require('../middleware/validation.middleware');
+const Feedback = require('../models/Feedback.model');
+const { projectParam, projectBody, resourceParam } = require('../middleware/projectAccess.middleware');
 
 const submitFeedbackValidation = [
     body('project').notEmpty().withMessage('Project is required'),
@@ -20,12 +22,14 @@ const submitFeedbackValidation = [
 ];
 
 router.use(protect);
+router.param('projectId', projectParam);
+router.param('id', resourceParam(Feedback, { clientAllowed: true }));
 
 router.get('/project/:projectId', getFeedbacks);
 router.get('/project/:projectId/stats', getFeedbackStats);
 
 router.route('/')
-    .post(submitFeedbackValidation, handleValidation, submitFeedback);
+    .post(submitFeedbackValidation, handleValidation, projectBody, submitFeedback);
 
 router.route('/:id')
     .get(getFeedback)

@@ -31,7 +31,8 @@ const TimeLogSchema = new mongoose.Schema({
     duration: {
         type: Number, // in seconds
         required: [true, 'Please add duration'],
-        min: [0, 'Duration cannot be negative']
+        min: [1, 'Duration must be positive'],
+        max: [86400, 'A time log cannot exceed 24 hours']
     },
     date: {
         type: Date,

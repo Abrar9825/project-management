@@ -17,8 +17,7 @@ class AIService {
         const apiKey = process.env.OPENROUTER_API_KEY;
         const model = process.env.OPENROUTER_MODEL || 'openai/gpt-4.1-nano';
 
-        if (!apiKey) {
-            console.warn('[AIService] No OPENROUTER_API_KEY set - falling back to template generation');
+        if (!apiKey || process.env.AI_ENABLED !== 'true') {
             return null;
         }
 
@@ -42,15 +41,15 @@ class AIService {
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${apiKey}`,
-                    'HTTP-Referer': 'http://localhost:5000',
-                    'X-Title': 'AgencyControl Document Generator'
+                    'HTTP-Referer': require('../config/publicUrl').publicOrigin(),
+                    'X-Title': 'Kinnovance Document Generator'
                 },
-                body: JSON.stringify(body)
+                body: JSON.stringify(body),
+                signal: AbortSignal.timeout(30000)
             });
 
             if (!res.ok) {
-                const errText = await res.text();
-                console.error('[AIService] API error:', res.status, errText);
+                console.error('[AIService] Provider request failed:', res.status);
                 return null;
             }
 

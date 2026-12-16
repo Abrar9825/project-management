@@ -1,514 +1,228 @@
 const Task = require('../models/Task.model');
 const Project = require('../models/Project.model');
+const User = require('../models/User.model');
+const mongoose = require('mongoose');
 const { Activity } = require('../models/Activity.model');
 const { sendTaskAssignedEmail } = require('../services/emailService');
+const { getId, fail, validateId, projectScope, canReadProject, canManageProject, pick } = require('../services/accessPolicy');
 
-// @desc    Get all tasks
-// @route   GET /api/tasks
-// @access  Private
-exports.getTasks = async (req, res) => {
+const statuses = ['pending', 'in-progress', 'review', 'completed', 'blocked'];
+const editableFields = ['title', 'description', 'role', 'assignee', 'deadline', 'priority', 'stageName', 'status', 'type'];
+
+const handle = action => async (req, res, next) => {
     try {
-        let query = {};
-
-        // If developer, only show their tasks
-        if (req.user.role === 'developer') {
-            query.assignee = req.user.id;
-        }
-
-        // Filter by project
-        if (req.query.project) {
-            query.project = req.query.project;
-        }
-
-        // Filter by status
-        if (req.query.status) {
-            query.status = req.query.status;
-        }
-
-        // Filter by assignee
-        if (req.query.assignee) {
-            query.assignee = req.query.assignee;
-        }
-
-        const tasks = await Task.find(query)
-            .populate('project', 'name client gradient')
-            .populate('assignee', 'name email')
-            .populate('createdBy', 'name')
-            .sort({ deadline: 1 });
-
-        res.status(200).json({
-            success: true,
-            count: tasks.length,
-            data: tasks
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
+        await action(req, res);
+    } catch (error) {
+        next(error);
     }
 };
 
-// @desc    Get single task
-// @route   GET /api/tasks/:id
-// @access  Private
-exports.getTask = async (req, res) => {
-    try {
-        const task = await Task.findById(req.params.id)
-            .populate('project', 'name client')
-            .populate('assignee', 'name email')
-            .populate('createdBy', 'name');
-
-        if (!task) {
-            return res.status(404).json({
-                success: false,
-                error: 'Task not found'
-            });
-        }
-
-        // Check if developer can access this task
-        if (req.user.role === 'developer' && task.assignee._id.toString() !== req.user.id) {
-            return res.status(403).json({
-                success: false,
-                error: 'Not authorized to access this task'
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            data: task
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
+const scopedQuery = async (req, mine = false) => {
+    const projectIds = await Project.distinct('_id', { $and: [projectScope(req.user), { isActive: { $ne: false } }] });
+    const query = { project: { $in: projectIds }, isActive: { $ne: false } };
+    if (req.query.project) {
+        const projectId = validateId(req.query.project);
+        query.project = { $in: projectIds.filter(id => getId(id) === projectId) };
     }
+    if (mine || req.user.role === 'developer') {
+        query.assignee = req.user._id || req.user.id;
+        if (req.query.assignee && getId(req.query.assignee) !== getId(req.user)) fail(403, 'You can only view your own tasks');
+    } else if (req.query.assignee) {
+        query.assignee = validateId(req.query.assignee);
+    }
+    if (req.query.status) {
+        if (!statuses.includes(req.query.status)) fail(400, 'Select a valid task status');
+        query.status = req.query.status;
+    }
+    if (req.query.priority) {
+        if (!['low', 'medium', 'high', 'critical'].includes(req.query.priority)) fail(400, 'Select a valid priority');
+        query.priority = req.query.priority;
+    }
+    if (req.query.search) {
+        const search = String(req.query.search).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        query.title = { $regex: search, $options: 'i' };
+    }
+    return query;
 };
 
-// @desc    Create task
-// @route   POST /api/tasks
-// @access  Private/Admin/SubAdmin
-exports.createTask = async (req, res) => {
-    try {
-        const { project, title, description, role, assignee, deadline, priority, stageName } = req.body;
-
-        // Get project details
-        const projectDoc = await Project.findById(project);
-        if (!projectDoc) {
-            return res.status(404).json({
-                success: false,
-                error: 'Project not found'
-            });
-        }
-
-        // Get assignee name if provided
-        let assigneeName = '';
-        let assigneeEmail = '';
-        if (assignee) {
-            const User = require('../models/User.model');
-            const user = await User.findById(assignee);
-            assigneeName = user ? user.name : '';
-            assigneeEmail = user ? user.email : '';
-        }
-
-        const task = await Task.create({
-            project,
-            projectName: projectDoc.name,
-            title,
-            description,
-            role,
-            assignee,
-            assigneeName,
-            deadline,
-            priority: priority || 'medium',
-            stageName: stageName || projectDoc.currentStage,
-            gradient: projectDoc.gradient,
-            createdBy: req.user.id
-        });
-
-        // Log activity
-        await Activity.create({
-            project,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `assigned task "${title}" to ${assigneeName || role}`,
-            icon: '📋',
-            type: 'task'
-        });
-
-        // Send email notification to assignee
-        if (assigneeEmail) {
-            sendTaskAssignedEmail(assigneeEmail, assigneeName, {
-                title,
-                projectName: projectDoc.name,
-                role,
-                priority: priority || 'medium',
-                deadline,
-                stageName: stageName || projectDoc.currentStage,
-                description
-            }).catch(err => console.error('Email send error:', err.message));
-        }
-
-        res.status(201).json({
-            success: true,
-            data: task
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
+const taskProject = async (req, task) => {
+    const project = req.project || await Project.findById(task.project);
+    if (!project) fail(404, 'Project not found');
+    if (!canReadProject(req.user, project)) fail(403, 'You do not have access to this project');
+    if (project.isActive === false) fail(409, 'This project is archived');
+    return project;
 };
 
-// @desc    Update task
-// @route   PUT /api/tasks/:id
-// @access  Private
-exports.updateTask = async (req, res) => {
-    try {
-        let task = await Task.findById(req.params.id);
-
-        if (!task) {
-            return res.status(404).json({
-                success: false,
-                error: 'Task not found'
-            });
-        }
-
-        // Check authorization
-        if (req.user.role === 'developer' && task.assignee.toString() !== req.user.id) {
-            return res.status(403).json({
-                success: false,
-                error: 'Not authorized to update this task'
-            });
-        }
-
-        // If marking as in-progress, set startedAt
-        if (req.body.status === 'in-progress' && task.status !== 'in-progress') {
-            req.body.startedAt = new Date();
-        }
-
-        // If marking as completed, set completedAt
-        if (req.body.status === 'completed' && task.status !== 'completed') {
-            req.body.completedAt = new Date();
-        }
-
-        // If reverting from completed/in-progress back to pending, clear times
-        if (req.body.status === 'pending') {
-            req.body.startedAt = null;
-            req.body.completedAt = null;
-        }
-
-        // Check if assignee changed — send email to new assignee
-        const oldAssignee = task.assignee ? task.assignee.toString() : '';
-        const newAssignee = req.body.assignee || '';
-
-        task = await Task.findByIdAndUpdate(req.params.id, req.body, {
-            new: true,
-            runValidators: true
-        });
-
-        // Log activity if status changed
-        if (req.body.status) {
-            await Activity.create({
-                project: task.project,
-                user: req.user.id,
-                userName: req.user.name,
-                action: `marked "${task.title}" as ${req.body.status}`,
-                icon: req.body.status === 'completed' ? '✅' : '🔄',
-                type: 'task'
-            });
-        }
-
-        // Send email if assignee changed
-        if (newAssignee && newAssignee !== oldAssignee) {
-            const User = require('../models/User.model');
-            const newUser = await User.findById(newAssignee);
-            if (newUser && newUser.email) {
-                sendTaskAssignedEmail(newUser.email, newUser.name, {
-                    title: task.title,
-                    projectName: task.projectName,
-                    role: task.role,
-                    priority: task.priority,
-                    deadline: task.deadline,
-                    stageName: task.stageName,
-                    description: task.description
-                }).catch(err => console.error('Email send error:', err.message));
-            }
-        }
-
-        res.status(200).json({
-            success: true,
-            data: task
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
+const resolveAssignee = async (project, assignee, role) => {
+    if (!assignee) return { assignee: null, assigneeName: '' };
+    const assigneeId = validateId(getId(assignee));
+    const membership = (project.team || []).find(member => getId(member.user) === assigneeId && (member.role === role || member.role === 'QA Engineer' && role === 'QA'));
+    if (!membership) fail(400, 'Assign this task to a project member with the selected role');
+    const user = await User.findById(assigneeId);
+    if (!user || !user.isActive) fail(400, 'The selected team member is not active');
+    return { assignee: user._id, assigneeName: user.name };
 };
 
-// @desc    Delete task
-// @route   DELETE /api/tasks/:id
-// @access  Private/Admin
-exports.deleteTask = async (req, res) => {
-    try {
-        const task = await Task.findById(req.params.id);
+const logTask = (req, task, action, session) => Activity.create([{
+    project: task.project,
+    user: req.user.id,
+    userName: req.user.name,
+    action: action + ' "' + task.title + '"',
+    type: 'task'
+}], session ? { session } : {});
 
-        if (!task) {
-            return res.status(404).json({
-                success: false,
-                error: 'Task not found'
-            });
-        }
-
-        await task.deleteOne();
-
-        res.status(200).json({
-            success: true,
-            data: {}
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
+const notifyAssignment = async (task, session) => {
+    if (!task.assignee) return;
+    const user = await User.findById(task.assignee).session(session || null);
+    if (!user?.isActive) return;
+    await sendTaskAssignedEmail(user.email, user.name, {
+        ...task.toObject(),
+        projectId: getId(task.project),
+        taskId: getId(task)
+    }, { session, eventKey: 'task-assignment:' + task._id + ':' + new Date(task.updatedAt).toISOString() + ':' + getId(task.assignee) });
 };
 
-// @desc    Get my tasks (for developers)
-// @route   GET /api/tasks/my
-// @access  Private
-exports.getMyTasks = async (req, res) => {
-    try {
-        const tasks = await Task.find({ 
-            assignee: req.user.id,
-            status: { $ne: 'completed' }
-        })
-            .populate('project', 'name client gradient')
-            .sort({ deadline: 1 });
-
-        res.status(200).json({
-            success: true,
-            count: tasks.length,
-            data: tasks
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
+const setStatus = (task, status, user, project) => {
+    if (project.stages.some(stage => stage.name === task.stageName && stage.approved)) fail(409, 'This task belongs to an approved stage');
+    const transitions = {
+        pending: ['in-progress', 'blocked'],
+        'in-progress': ['pending', 'blocked', 'review', 'completed'],
+        review: ['in-progress', 'completed', 'blocked'],
+        completed: ['in-progress'],
+        blocked: ['pending', 'in-progress']
+    };
+    if (status === task.status) return;
+    if (task.status === 'completed' && !canManageProject(user, project)) fail(403, 'Only the project manager can reopen completed tasks');
+    if (!transitions[task.status]?.includes(status)) fail(409, 'This task cannot move from ' + task.status + ' to ' + status);
+    if (status === 'completed' && !canManageProject(user, project)) fail(403, 'Submit this task for project-manager review');
+    if (status === 'in-progress' && (!task.startedAt || task.status === 'completed')) task.startedAt = new Date();
+    if (status === 'pending') task.startedAt = null;
+    task.completedAt = status === 'completed' ? new Date() : null;
+    task.status = status;
 };
 
-// @desc    Get my completed tasks
-// @route   GET /api/tasks/my/completed
-// @access  Private
-exports.getMyCompletedTasks = async (req, res) => {
-    try {
-        const tasks = await Task.find({ 
-            assignee: req.user.id,
-            status: 'completed'
-        })
-            .populate('project', 'name client')
-            .sort({ completedAt: -1 });
-
-        res.status(200).json({
-            success: true,
-            count: tasks.length,
-            data: tasks
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
+const list = async (req, res, mine, completed) => {
+    const query = await scopedQuery(req, mine);
+    if (completed === true) query.status = 'completed';
+    if (completed === false && !req.query.status) query.status = { $ne: 'completed' };
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+    const [tasks, total] = await Promise.all([
+        Task.find(query).populate('project', 'name client').populate('assignee', 'name email').populate('createdBy', 'name')
+            .sort({ deadline: 1, _id: 1 }).skip((page - 1) * limit).limit(limit),
+        Task.countDocuments(query)
+    ]);
+    res.json({ success: true, count: tasks.length, total, page, pages: Math.ceil(total / limit), data: tasks });
 };
 
-// @desc    Start a task (pending -> in-progress)
-// @route   PUT /api/tasks/:id/start
-// @access  Private
-exports.startTask = async (req, res) => {
+exports.getTasks = handle((req, res) => list(req, res, false));
+exports.getMyTasks = handle((req, res) => list(req, res, true, false));
+exports.getMyCompletedTasks = handle((req, res) => list(req, res, true, true));
+
+exports.getTask = handle(async (req, res) => {
+    const task = await Task.findById(req.params.id).populate('project', 'name client').populate('assignee', 'name email').populate('createdBy', 'name');
+    if (!task) fail(404, 'Task not found');
+    await taskProject(req, task);
+    if (req.user.role === 'developer' && getId(task.assignee) !== getId(req.user)) fail(403, 'You can only view your own tasks');
+    res.json({ success: true, data: task });
+});
+
+exports.createTask = handle(async (req, res) => {
+    const session = await mongoose.startSession();
+    let task;
     try {
-        const task = await Task.findById(req.params.id);
-
-        if (!task) {
-            return res.status(404).json({
-                success: false,
-                error: 'Task not found'
-            });
-        }
-
-        if (task.status !== 'pending') {
-            return res.status(400).json({
-                success: false,
-                error: 'Only pending tasks can be started'
-            });
-        }
-
-        task.status = 'in-progress';
-        task.startedAt = new Date();
-        await task.save();
-
-        // Log activity
-        await Activity.create({
-            project: task.project,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `started working on "${task.title}"`,
-            icon: '▶️',
-            type: 'task'
+        await session.withTransaction(async () => {
+            const project = await Project.findById(validateId(req.body.project)).session(session);
+            if (!project) fail(404, 'Project not found');
+            if (!canManageProject(req.user, project)) fail(403, 'Only the project owner, assigned PM or an admin can create tasks');
+            if (project.isActive === false) fail(409, 'This project is archived');
+            const changes = pick(req.body, editableFields.filter(field => field !== 'status'));
+            changes.role = changes.role === 'QA' ? 'QA Engineer' : changes.role;
+            const stage = project.stages.find(stage => stage.name === (changes.stageName || project.currentStage));
+            if (!stage) fail(400, 'Select a stage from this project');
+            if (stage.approved) fail(409, 'Tasks cannot be added to an approved stage');
+            const assignment = await resolveAssignee(project, changes.assignee, changes.role);
+            await Project.updateOne({ _id: project._id }, { $inc: { __v: 1 } }, { session });
+            [task] = await Task.create([{ ...changes, ...assignment, project: project._id, projectName: project.name,
+                stageName: stage.name, createdBy: req.user._id }], { session });
+            await logTask(req, task, 'created task', session);
+            await notifyAssignment(task, session);
         });
-
-        res.status(200).json({
-            success: true,
-            data: task
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
+    } finally {
+        await session.endSession();
     }
-};
+    res.status(201).json({ success: true, data: task });
+});
 
-// @desc    Complete a task (in-progress -> completed)
-// @route   PUT /api/tasks/:id/complete
-// @access  Private
-exports.completeTask = async (req, res) => {
-    try {
-        const task = await Task.findById(req.params.id);
-
-        if (!task) {
-            return res.status(404).json({
-                success: false,
-                error: 'Task not found'
-            });
-        }
-
-        task.status = 'completed';
-        task.completedAt = new Date();
-        // If task was never started, set startedAt to now too
-        if (!task.startedAt) {
-            task.startedAt = new Date();
-        }
-        await task.save();
-
-        // Log activity
-        await Activity.create({
-            project: task.project,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `completed "${task.title}"`,
-            icon: '✅',
-            type: 'task'
-        });
-
-        res.status(200).json({
-            success: true,
-            data: task
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
+exports.updateTask = handle(async (req, res) => {
+    const task = await Task.findById(req.params.id);
+    if (!task) fail(404, 'Task not found');
+    const project = await taskProject(req, task);
+    if (!canManageProject(req.user, project)) fail(403, 'Only the project manager or an admin can edit this task');
+    if (Object.keys(req.body).some(field => !editableFields.includes(field))) fail(400, 'This task update contains unsupported fields');
+    const changes = pick(req.body, editableFields);
+    const oldAssignee = getId(task.assignee);
+    const nextRole = changes.role === 'QA' ? 'QA Engineer' : changes.role || task.role;
+    if (Object.prototype.hasOwnProperty.call(changes, 'assignee') || changes.role) {
+        Object.assign(changes, await resolveAssignee(project, Object.prototype.hasOwnProperty.call(changes, 'assignee') ? changes.assignee : task.assignee, nextRole));
     }
-};
+    if (changes.stageName && !(project.stages || []).some(stage => stage.name === changes.stageName)) fail(400, 'Select a stage from this project');
+    if (changes.status) setStatus(task, changes.status, req.user, project);
+    delete changes.status;
+    Object.assign(task, changes, { role: nextRole });
+    await task.save();
+    await logTask(req, task, 'updated task');
+    if (getId(task.assignee) !== oldAssignee) await notifyAssignment(task);
+    res.json({ success: true, data: task });
+});
 
-// @desc    Reopen a task (completed -> in-progress)
-// @route   PUT /api/tasks/:id/reopen
-// @access  Private
-exports.reopenTask = async (req, res) => {
-    try {
-        const task = await Task.findById(req.params.id);
+exports.deleteTask = handle(async (req, res) => {
+    const task = await Task.findById(req.params.id);
+    if (!task) fail(404, 'Task not found');
+    const project = await taskProject(req, task);
+    if (!canManageProject(req.user, project)) fail(403, 'Only the project manager or an admin can archive tasks');
+    task.isActive = false;
+    await task.save();
+    await logTask(req, task, 'archived task');
+    res.json({ success: true, data: {} });
+});
 
-        if (!task) {
-            return res.status(404).json({
-                success: false,
-                error: 'Task not found'
-            });
-        }
+const transition = action => handle(async (req, res) => {
+    const task = await Task.findById(req.params.id);
+    if (!task) fail(404, 'Task not found');
+    const project = await taskProject(req, task);
+    if (!canManageProject(req.user, project) && getId(task.assignee) !== getId(req.user)) fail(403, 'You cannot change this task');
+    if (task.isActive === false) fail(409, 'This task is archived');
+    if (action === 'reopen' && !canManageProject(req.user, project)) fail(403, 'Only the project manager or an admin can reopen tasks');
+    const status = action === 'start' ? 'in-progress' : action === 'reopen' ? 'in-progress' : canManageProject(req.user, project) ? 'completed' : 'review';
+    setStatus(task, status, req.user, project);
+    await task.save();
+    await logTask(req, task, 'moved task to ' + status);
+    res.json({ success: true, data: task });
+});
 
-        if (task.status !== 'completed') {
-            return res.status(400).json({
-                success: false,
-                error: 'Only completed tasks can be reopened'
-            });
-        }
+exports.startTask = transition('start');
+exports.completeTask = transition('complete');
+exports.reopenTask = transition('reopen');
 
-        task.status = 'in-progress';
-        task.completedAt = null;
-        await task.save();
+exports.updateTaskStatus = handle(async (req, res) => {
+    if (Object.keys(req.body).some(field => field !== 'status')) fail(400, 'Only the task status can be changed here');
+    const task = req.resource;
+    const project = await taskProject(req, task);
+    if (!statuses.includes(req.body.status)) fail(400, 'Select a valid task status');
+    setStatus(task, req.body.status, req.user, project);
+    await task.save();
+    await logTask(req, task, 'moved task to ' + task.status);
+    res.json({ success: true, data: task });
+});
 
-        // Log activity
-        await Activity.create({
-            project: task.project,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `reopened "${task.title}"`,
-            icon: '🔄',
-            type: 'task'
-        });
-
-        res.status(200).json({
-            success: true,
-            data: task
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
+exports.getTaskStats = handle(async (req, res) => {
+    const query = await scopedQuery(req);
+    const stats = await Task.aggregate([{ $match: query }, { $group: { _id: '$status', count: { $sum: 1 } } }]);
+    const totals = { pending: 0, 'in-progress': 0, review: 0, completed: 0, blocked: 0, total: 0 };
+    for (const entry of stats) {
+        totals[entry._id] = entry.count;
+        totals.total += entry.count;
     }
-};
-
-// @desc    Get task stats
-// @route   GET /api/tasks/stats
-// @access  Private
-exports.getTaskStats = async (req, res) => {
-    try {
-        let matchQuery = {};
-
-        // If developer, only show their stats
-        if (req.user.role === 'developer') {
-            matchQuery.assignee = req.user._id;
-        }
-
-        const stats = await Task.aggregate([
-            { $match: matchQuery },
-            {
-                $group: {
-                    _id: '$status',
-                    count: { $sum: 1 }
-                }
-            }
-        ]);
-
-        const formattedStats = {
-            pending: 0,
-            'in-progress': 0,
-            completed: 0,
-            blocked: 0,
-            total: 0
-        };
-
-        stats.forEach(stat => {
-            formattedStats[stat._id] = stat.count;
-            formattedStats.total += stat.count;
-        });
-
-        res.status(200).json({
-            success: true,
-            data: formattedStats
-        });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
-    }
-};
+    res.json({ success: true, data: totals });
+});

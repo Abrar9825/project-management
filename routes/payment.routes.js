@@ -23,7 +23,7 @@ const { handleValidation } = require('../middleware/validation.middleware');
 // Validation rules
 const clientPaymentValidation = [
     body('project').notEmpty().withMessage('Project is required'),
-    body('label').notEmpty().withMessage('Payment label is required'),
+    body('label').optional().notEmpty().withMessage('Payment label cannot be empty'),
     body('amount').isNumeric().withMessage('Valid amount is required')
 ];
 
@@ -34,7 +34,7 @@ const developerPaymentValidation = [
 ];
 
 // Apply protect middleware to all routes
-router.use(protect);
+router.use(protect, adminOnly);
 
 // Client payment routes (Admin only)
 router.get('/client/:projectId', adminOnly, getClientPayments);

@@ -1,97 +1,39 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User.model');
+const { redactFinance } = require('../services/accessPolicy');
 
-// Protect routes - verify token
 exports.protect = async (req, res, next) => {
-    let token;
-
-    // Check for token in headers or cookies
-    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-        token = req.headers.authorization.split(' ')[1];
-    } else if (req.cookies.token) {
-        token = req.cookies.token;
+    const authorization = req.headers.authorization || '';
+    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : req.cookies?.token;
+    if (!token || token === 'none') {
+        return res.status(401).json({ success: false, error: 'Please sign in to continue' });
     }
-
-    // Make sure token exists
-    if (!token) {
-        console.log('[AUTH MIDDLEWARE] No token found in request');
-        return res.status(401).json({
-            success: false,
-            error: 'Not authorized to access this route'
-        });
-    }
-
     try {
-        console.log('[AUTH MIDDLEWARE] Verifying token:', token);
-        console.log('[AUTH MIDDLEWARE] Using JWT_SECRET:', process.env.JWT_SECRET);
-        
-        // Verify token
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        console.log('[AUTH MIDDLEWARE] Token decoded successfully:', decoded);
-
-        // Get user from token
-        req.user = await User.findById(decoded.id);
-        console.log('[AUTH MIDDLEWARE] User found:', req.user?._id);
-
-        if (!req.user) {
-            console.log('[AUTH MIDDLEWARE] User not found in database');
-            return res.status(401).json({
-                success: false,
-                error: 'User not found'
-            });
+        const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+        const user = await User.findById(decoded.id).select('+tokenVersion');
+        if (!user || !user.isActive || Number(decoded.version || 0) !== Number(user.tokenVersion || 0)) {
+            return res.status(401).json({ success: false, error: 'Your session has expired. Please sign in again' });
         }
-
-        if (!req.user.isActive) {
-            console.log('[AUTH MIDDLEWARE] User is not active');
-            return res.status(401).json({
-                success: false,
-                error: 'User account is deactivated'
-            });
+        req.user = user;
+        if (user.role !== 'admin') {
+            const sendJson = res.json.bind(res);
+            res.json = payload => sendJson(redactFinance(JSON.parse(JSON.stringify(payload)), user));
         }
-
-        console.log('[AUTH MIDDLEWARE] Auth passed for user:', req.user._id);
         next();
-    } catch (err) {
-        console.error('[AUTH MIDDLEWARE] Token verification error:', err.message);
-        return res.status(401).json({
-            success: false,
-            error: 'Not authorized to access this route',
-            details: err.message
-        });
+    } catch (error) {
+        if (['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError', 'CastError'].includes(error.name)) {
+            return res.status(401).json({ success: false, error: 'Your session has expired. Please sign in again' });
+        }
+        next(error);
     }
 };
 
-// Grant access to specific roles
-exports.authorize = (...roles) => {
-    return (req, res, next) => {
-        if (!roles.includes(req.user.role)) {
-            return res.status(403).json({
-                success: false,
-                error: `User role '${req.user.role}' is not authorized to access this route`
-            });
-        }
-        next();
-    };
-};
-
-// Admin only middleware
-exports.adminOnly = (req, res, next) => {
-    if (req.user.role !== 'admin') {
-        return res.status(403).json({
-            success: false,
-            error: 'Only admin can access this route'
-        });
+exports.authorize = (...roles) => (req, res, next) => {
+    if (!roles.includes(req.user.role)) {
+        return res.status(403).json({ success: false, error: 'You do not have permission to perform this action' });
     }
     next();
 };
 
-// Admin and SubAdmin only middleware
-exports.adminSubadminOnly = (req, res, next) => {
-    if (!['admin', 'subadmin'].includes(req.user.role)) {
-        return res.status(403).json({
-            success: false,
-            error: 'Only admin and subadmin can access this route'
-        });
-    }
-    next();
-};
+exports.adminOnly = exports.authorize('admin');
+exports.adminSubadminOnly = exports.authorize('admin', 'subadmin');

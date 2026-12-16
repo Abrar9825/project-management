@@ -1,6 +1,7 @@
 const SupportTicket = require('../models/SupportTicket.model');
 const Project = require('../models/Project.model');
 const { Activity } = require('../models/Activity.model');
+const { pick, getId } = require('../services/accessPolicy');
 
 // @desc    Get tickets for a project
 // @route   GET /api/tickets/project/:projectId
@@ -104,7 +105,17 @@ exports.updateTicket = async (req, res) => {
             req.body.closedAt = new Date();
         }
 
-        ticket = await SupportTicket.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+        const allowed = req.user.role === 'developer' ? ['status'] : ['title', 'description', 'type', 'priority', 'status', 'assignee'];
+        if (Object.keys(req.body).some(field => ![...allowed, 'resolvedAt', 'closedAt'].includes(field))) {
+            return res.status(400).json({ success: false, error: 'Unsupported ticket fields' });
+        }
+        const updates = pick(req.body, allowed);
+        if (updates.assignee && !req.project.team.some(member => getId(member.user) === getId(updates.assignee))) {
+            return res.status(400).json({ success: false, error: 'Assign the ticket to a project team member' });
+        }
+        if (updates.status === 'resolved') updates.resolvedAt = new Date();
+        if (updates.status === 'closed') updates.closedAt = new Date();
+        ticket = await SupportTicket.findByIdAndUpdate(req.params.id, updates, { returnDocument: 'after', runValidators: true });
 
         if (req.body.status) {
             await Activity.create({
@@ -165,7 +176,7 @@ exports.deleteTicket = async (req, res) => {
 exports.getTicketStats = async (req, res) => {
     try {
         const stats = await SupportTicket.aggregate([
-            { $match: { project: require('mongoose').Types.ObjectId(req.params.projectId) } },
+            { $match: { project: new (require('mongoose').Types.ObjectId)(req.params.projectId) } },
             { $group: { _id: '$status', count: { $sum: 1 } } }
         ]);
 

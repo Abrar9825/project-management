@@ -90,9 +90,8 @@ FulfillmentSchema.methods.calculateProgress = function() {
     return Math.round(total / this.items.length);
 };
 
-FulfillmentSchema.pre('save', function(next) {
+FulfillmentSchema.pre('save', function() {
     this.overallProgress = this.calculateProgress();
-    next();
 });
 
 FulfillmentSchema.index({ project: 1, createdAt: -1 });

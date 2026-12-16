@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 
 // Client Payment Schema
 const ClientPaymentSchema = new mongoose.Schema({
+    displayLabel: String,
+    scheduleKey: String,
     project: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Project',
@@ -108,6 +110,7 @@ const DeveloperPaymentSchema = new mongoose.Schema({
 
 // Indexes
 ClientPaymentSchema.index({ project: 1, status: 1 });
+ClientPaymentSchema.index({ project: 1, scheduleKey: 1 }, { unique: true, partialFilterExpression: { scheduleKey: { $type: 'string' } } });
 DeveloperPaymentSchema.index({ project: 1, developer: 1 });
 DeveloperPaymentSchema.index({ developer: 1, date: -1 });
 

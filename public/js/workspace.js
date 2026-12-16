@@ -1,0 +1,627 @@
+(() => {
+    'use strict';
+
+    const main = document.getElementById('main-content');
+    const page = document.body.dataset.page;
+    const query = new URLSearchParams(location.search);
+    const state = { user: null, projects: [], project: null, tasks: [], tab: query.get('tab') || 'overview', taskView: 'board', search: '', status: '' };
+    const roles = ['Project Manager', 'Designer', 'Frontend Dev', 'Backend Dev', 'QA Engineer', 'DevOps'];
+    const taskStatuses = ['pending', 'in-progress', 'review', 'completed', 'blocked'];
+    const labels = { admin: 'Admin', subadmin: 'SubAdmin', developer: 'Developer', client: 'Client', pending: 'Pending', sent: 'Sent', sending: 'Sending', failed: 'Failed', 'in-progress': 'In progress', review: 'In review', completed: 'Done', blocked: 'Blocked', 'waiting-client': 'Waiting on client', active: 'Active', paused: 'Paused', archived: 'Archived', low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical', scheduled: 'Scheduled', rescheduled: 'Rescheduled', cancelled: 'Cancelled', received: 'Received', paid: 'Paid', new: 'New', contacted: 'Contacted', quoted: 'Quoted', converted: 'Converted', rejected: 'Rejected' };
+    const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+    const getId = value => String(value?._id || value?.id || value || '');
+    const date = value => value && !Number.isNaN(new Date(value).getTime()) ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: document.body.dataset.timezone || 'Asia/Kolkata' }).format(new Date(value)) : 'Not set';
+    const dateTime = value => value && !Number.isNaN(new Date(value).getTime()) ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : 'Not set';
+    const inputDate = value => value ? new Date(value).toISOString().slice(0, 10) : '';
+    const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value) || 0);
+    const initials = name => String(name || 'User').trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+    const isAdmin = () => state.user?.role === 'admin';
+    const isManager = () => !!state.project?.capabilities?.manageTasks;
+    const canCreate = () => ['admin', 'subadmin'].includes(state.user?.role);
+    const icons = {
+        projects: '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M8 5V3h8v2"/>',
+        tasks: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 9 2 2 4-4M8 16h8"/>',
+        users: '<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5"/>',
+        leads: '<path d="M3 3h18v4l-7 7v6l-4 1v-7L3 7z"/>',
+        documents: '<path d="M14 2H5v20h14V7zM14 2v6h5M8 12h8m-8 4h8"/>',
+        profile: '<circle cx="12" cy="8" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3"/>',
+        plus: '<path d="M12 5v14M5 12h14"/>',
+        arrow: '<path d="m9 5 7 7-7 7"/>',
+        empty: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 13h5l2 3h4l2-3h5"/>'
+    };
+    const icon = name => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.empty}</svg>`;
+    const badge = status => {
+        const color = ['completed', 'received', 'paid', 'converted', 'approved', 'active'].includes(status) ? 'green' : ['in-progress', 'scheduled', 'rescheduled', 'quoted'].includes(status) ? 'blue' : ['blocked', 'critical', 'cancelled', 'rejected', 'danger'].includes(status) ? 'red' : ['review', 'waiting-client', 'high', 'warning', 'paused'].includes(status) ? 'amber' : '';
+        return `<span class="badge ${color}">${escapeHtml(labels[status] || status || 'Not set')}</span>`;
+    };
+    const button = (text, action, attributes = '', style = '') => `<button type="button" class="button ${style}" data-action="${action}" ${attributes}>${escapeHtml(text)}</button>`;
+    const person = (name, subtitle = '') => `<span class="person"><span class="avatar small" aria-hidden="true">${escapeHtml(initials(name))}</span><span class="person-name">${escapeHtml(name || 'Unassigned')}${subtitle ? `<small>${escapeHtml(subtitle)}</small>` : ''}</span></span>`;
+    const progress = value => `<div class="progress" role="progressbar" aria-label="Project completion" aria-valuenow="${Math.min(100, Math.max(0, Number(value) || 0))}" aria-valuemin="0" aria-valuemax="100"><span style="width:${Math.min(100, Math.max(0, Number(value) || 0))}%"></span></div>`;
+    const empty = (title, text, action = '') => `<div class="empty-state"><span class="empty-icon">${icon('empty')}</span><h3>${escapeHtml(title)}</h3><p>${escapeHtml(text)}</p>${action}</div>`;
+    const metric = (label, value, subtitle = '') => `<div class="metric"><span class="metric-label">${escapeHtml(label)}</span><strong class="metric-value">${escapeHtml(value)}</strong>${subtitle ? `<span class="metric-subtitle">${escapeHtml(subtitle)}</span>` : ''}</div>`;
+    const detail = (label, value) => `<div class="detail-row"><dt>${escapeHtml(label)}</dt><dd>${value}</dd></div>`;
+    const panel = (title, content, action = '') => `<section class="panel"><header class="panel-header"><h2>${escapeHtml(title)}</h2>${action}</header><div class="panel-body">${content}</div></section>`;
+    const heading = (title, subtitle = '', actions = '', breadcrumb = '') => `${breadcrumb ? `<div class="breadcrumb"><a href="/projects">Projects</a><span>/</span><span>${escapeHtml(breadcrumb)}</span></div>` : ''}<div class="page-heading"><div><h1>${escapeHtml(title)}</h1>${subtitle ? `<p>${escapeHtml(subtitle)}</p>` : ''}</div><div class="heading-actions">${actions}</div></div>`;
+    const table = (headers, rows, emptyTitle = 'Nothing here yet', emptyText = 'Records will appear here when they are added.') => `<div class="panel">${rows.length ? `<div class="table-wrap" tabindex="0" aria-label="Scrollable data table"><table><thead><tr>${headers.map(header => `<th scope="col">${escapeHtml(header)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : empty(emptyTitle, emptyText)}</div>`;
+    const options = (items, selected, placeholder) => `${placeholder !== undefined ? `<option value="">${escapeHtml(placeholder)}</option>` : ''}${items.map(item => { const value = typeof item === 'object' ? item.value : item; const text = typeof item === 'object' ? item.label : labels[item] || item; return `<option value="${escapeHtml(value)}"${String(value) === String(selected) ? ' selected' : ''}>${escapeHtml(text)}</option>`; }).join('')}`;
+    const field = (name, label, value = '', config = {}) => {
+        const attributes = `${config.required ? 'required' : ''} ${config.min !== undefined ? `min="${config.min}"` : ''} ${config.max !== undefined ? `max="${config.max}"` : ''} ${config.type === 'number' ? 'step="0.01"' : ''} ${config.autocomplete ? `autocomplete="${config.autocomplete}"` : ''}`;
+        const control = config.options ? `<select id="field-${name}" name="${name}" ${attributes}>${options(config.options, value, config.placeholder)}</select>` : config.type === 'textarea' ? `<textarea id="field-${name}" name="${name}" maxlength="${config.maxlength || 2000}" ${attributes}>${escapeHtml(value)}</textarea>` : `<input id="field-${name}" name="${name}" type="${config.type || 'text'}" value="${escapeHtml(value)}" ${attributes} ${config.type === 'password' && config.autocomplete === 'new-password' ? 'minlength="8"' : ''}>`;
+        return `<div class="field ${config.full ? 'full' : ''}"><label for="field-${name}">${escapeHtml(label)}${config.required ? ' *' : ''}</label>${control}${config.help ? `<small>${escapeHtml(config.help)}</small>` : ''}</div>`;
+    };
+
+    async function request(endpoint, method = 'GET', data) {
+        const response = await fetch('/api' + endpoint, { method, credentials: 'same-origin', headers: data instanceof FormData ? {} : { 'Content-Type': 'application/json' }, ...(data !== undefined ? { body: data instanceof FormData ? data : JSON.stringify(data) } : {}) });
+        const payload = await response.json().catch(() => ({ error: 'The server returned an unexpected response' }));
+        if (response.status === 401 && page !== 'login') { localStorage.removeItem('token'); localStorage.removeItem('user'); location.assign('/login?next=' + encodeURIComponent(location.pathname + location.search)); throw new Error('Your session has expired'); }
+        if (!response.ok || payload.success === false) throw new Error(payload.error || 'The request could not be completed');
+        return payload;
+    }
+
+    function toast(message) {
+        const element = document.createElement('div');
+        element.className = 'toast';
+        element.textContent = message;
+        document.getElementById('toast-region').append(element);
+        setTimeout(() => element.remove(), 5500);
+    }
+
+    let dialogSubmit;
+    let dialogFocus;
+    const dialog = document.getElementById('app-dialog');
+    function openDialog(title, content, onSubmit, submitText = 'Save changes') {
+        dialogFocus = document.activeElement;
+        document.getElementById('dialog-title').textContent = title;
+        document.getElementById('dialog-body').innerHTML = content;
+        document.getElementById('dialog-error').hidden = true;
+        document.getElementById('dialog-submit').textContent = submitText;
+        document.getElementById('dialog-submit').hidden = !onSubmit;
+        dialogSubmit = onSubmit;
+        if (!dialog.open) dialog.showModal();
+        document.body.style.overflow = 'hidden';
+        const first = dialog.querySelector('input:not([type="hidden"]),select,textarea');
+        if (first) first.focus();
+    }
+    function closeDialog() { dialog.close(); }
+    dialog.addEventListener('close', () => { document.body.style.overflow = ''; dialogFocus?.focus(); });
+    document.getElementById('dialog-form').addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!dialogSubmit) return;
+        const submit = document.getElementById('dialog-submit');
+        const error = document.getElementById('dialog-error');
+        error.hidden = true;
+        submit.disabled = true;
+        const originalText = submit.textContent;
+        submit.textContent = 'Saving…';
+        try { await dialogSubmit(Object.fromEntries(new FormData(event.currentTarget)), new FormData(event.currentTarget)); closeDialog(); }
+        catch (failure) { error.textContent = failure.message; error.hidden = false; }
+        finally { submit.disabled = false; submit.textContent = originalText; }
+    });
+
+    function navigation() {
+        const navigationItems = [
+            { href: '/projects', label: 'Projects', icon: 'projects', pages: ['projects', 'project-detail', 'add-project'] },
+            ...(state.user.role !== 'client' ? [{ href: '/my-work', label: 'My work', icon: 'tasks', pages: ['my-work'] }] : []),
+            ...(canCreate() ? [{ href: '/leads', label: 'Leads', icon: 'leads', pages: ['leads', 'lead-detail', 'create-lead'] }, { href: '/users', label: 'People', icon: 'users', pages: ['users', 'user-detail'] }] : []),
+            { href: '/documents', label: 'Documents', icon: 'documents', pages: ['documents', 'document-center'] },
+            ...(isAdmin() ? [{ href: '/email-delivery', label: 'Email delivery', icon: 'documents', pages: ['email-delivery'] }] : [])
+        ];
+        document.getElementById('main-navigation').innerHTML = navigationItems.map(item => `<a class="nav-link" href="${item.href}" ${item.pages.includes(page) ? 'aria-current="page"' : ''}>${icon(item.icon)}${item.label}</a>`).join('');
+        document.getElementById('viewer-role').textContent = labels[state.user.role] || state.user.role;
+        document.getElementById('viewer-avatar').textContent = initials(state.user.name);
+        document.getElementById('sidebar-profile').textContent = state.user.name;
+        updateNavigationAccess();
+    }
+
+    const mobileNavigation = window.matchMedia('(max-width: 760px)');
+    function updateNavigationAccess() {
+        const sidebar = document.getElementById('sidebar');
+        if (!sidebar) return;
+        const opened = document.getElementById('app-layout').classList.contains('navigation-open');
+        sidebar.inert = mobileNavigation.matches && !opened;
+        sidebar.setAttribute('aria-hidden', String(mobileNavigation.matches && !opened));
+        document.querySelector('.app-body').inert = mobileNavigation.matches && opened;
+        document.getElementById('sidebar-backdrop').hidden = !mobileNavigation.matches || !opened;
+    }
+    mobileNavigation.addEventListener('change', updateNavigationAccess);
+
+    function projectRows(projects) {
+        if (state.user.role === 'client') return projects.map(project => `<tr><td class="primary-cell"><a href="/project-detail?id=${getId(project)}">${escapeHtml(project.name)}</a><small>${escapeHtml(project.client)}</small></td><td>${badge(project.mode)}</td><td>${Number(project.progress) || 0}%${progress(project.progress)}</td><td>${escapeHtml(project.currentStage || 'Requirement')}</td><td>${date(project.dueDate)}</td></tr>`);
+        return projects.map(project => `<tr><td class="primary-cell"><a href="/project-detail?id=${encodeURIComponent(getId(project))}">${escapeHtml(project.name)}</a><small>${escapeHtml(project.client)}</small></td><td>${badge(project.isActive === false ? 'archived' : project.mode)}</td><td>${badge(project.priority)}</td><td><span>${Number(project.progress) || 0}%</span>${progress(project.progress)}</td><td>${escapeHtml(project.currentStage || 'Requirement')}</td><td class="nowrap">${date(project.dueDate)}</td><td>${(project.team || []).length} members</td></tr>`);
+    }
+
+    function renderProjects() {
+        const projects = state.projects.filter(project => (!state.search || `${project.name} ${project.client}`.toLowerCase().includes(state.search.toLowerCase())) && (!state.status || project.mode === state.status));
+        main.innerHTML = heading('Projects', 'Plan, track and deliver work with your team.', canCreate() ? '<a class="button primary" href="/add-project">' + icon('plus') + 'Create project</a>' : '') +
+            `<div class="metrics">${metric('Active projects', state.projects.filter(project => project.mode === 'active').length)}${metric('In progress', state.projects.filter(project => project.progress > 0 && project.progress < 100).length)}${metric('Delivered', state.projects.filter(project => project.progress === 100).length)}${metric('Needs attention', state.projects.filter(project => project.mode === 'paused' || project.status === 'danger').length)}</div>` +
+            `<div class="toolbar"><div class="toolbar-start"><input type="search" class="search-input" id="project-search" placeholder="Search projects or clients" aria-label="Search projects" value="${escapeHtml(state.search)}"><select id="project-status" aria-label="Project status">${options(['active', 'paused'], state.status, 'All statuses')}</select></div><span class="muted">${projects.length} projects</span></div>` +
+            table(state.user.role === 'client' ? ['Project', 'Status', 'Progress', 'Current stage', 'Due date'] : ['Project', 'Status', 'Priority', 'Progress', 'Current stage', 'Due date', 'Team'], projectRows(projects), 'No projects found', canCreate() ? 'Create a project to organize your team and start planning work.' : 'Projects assigned to you will appear here.');
+    }
+
+    async function loadProject() {
+        const projectId = query.get('id');
+        if (!projectId) throw new Error('Select a project from the Projects page');
+        state.project = (await request('/projects/' + encodeURIComponent(projectId))).data;
+        if (state.user.role === 'client') {
+            state.clientView = (await request('/projects/' + projectId + '/client-view')).data;
+            renderClientProject();
+            return;
+        }
+        const tasks = await request('/tasks?project=' + encodeURIComponent(projectId) + '&limit=100');
+        state.tasks = tasks.data;
+        state.taskTotal = tasks.total;
+        await renderProject();
+    }
+
+    async function renderProject() {
+        const project = state.project;
+        const projectTabs = [{ id: 'overview', label: 'Overview' }, { id: 'tasks', label: 'Tasks' }, { id: 'stages', label: 'Stages' },
+            ...(isAdmin() ? [{ id: 'client-pay', label: 'Client Pay' }, { id: 'dev-pay', label: 'Dev Pay' }] : []),
+            { id: 'status', label: 'Status' }, { id: 'meetings', label: 'Meetings' }, { id: 'assets', label: 'Assets' }, { id: 'team', label: 'Team' }];
+        if (!projectTabs.some(tab => tab.id === state.tab)) state.tab = 'overview';
+        main.innerHTML = heading(project.name, `${project.client} · ${labels[project.type] || project.type} project`, `${badge(project.mode)}${isManager() ? button('Edit project', 'edit-project') : ''}`, project.name) +
+            `<div class="tabs" role="tablist" aria-label="Project sections">${projectTabs.map(tab => `<button class="tab" id="tab-${tab.id}" role="tab" aria-controls="project-panel" aria-selected="${state.tab === tab.id}" tabindex="${state.tab === tab.id ? '0' : '-1'}" data-action="project-tab" data-tab="${tab.id}">${tab.label}</button>`).join('')}</div><section id="project-panel" role="tabpanel" aria-labelledby="tab-${state.tab}" tabindex="0"></section>`;
+        const content = document.getElementById('project-panel');
+        content.innerHTML = '<div class="loading-state" role="status"><span class="spinner" aria-hidden="true"></span>Loading section…</div>';
+        try {
+            if (state.tab === 'overview') await projectOverview(content);
+            if (state.tab === 'tasks') renderTasks(content);
+            if (state.tab === 'stages') renderStages(content);
+            if (state.tab === 'team') renderTeam(content);
+            if (state.tab === 'status') await renderStatus(content);
+            if (state.tab === 'meetings') await renderMeetings(content);
+            if (state.tab === 'assets') renderAssets(content);
+            if (['client-pay', 'dev-pay'].includes(state.tab)) await renderPayments(content);
+        } catch (failure) { content.innerHTML = `<div class="notice error" role="alert">${escapeHtml(failure.message)} ${button('Try again', 'refresh-project', '', 'small')}</div>`; }
+    }
+
+    async function projectOverview(content) {
+        let activities = [];
+        let activityError = '';
+        try { activities = (await request('/projects/' + getId(state.project) + '/activities')).data; } catch (failure) { activityError = failure.message; }
+        const project = state.project;
+        content.innerHTML = `<div class="metrics">${metric('Overall progress', `${Number(project.progress) || 0}%`, `${(project.stages || []).filter(stage => stage.status === 'completed').length} of ${(project.stages || []).length} stages complete`)}${metric('Open tasks', state.tasks.filter(task => task.status !== 'completed').length, 'Across your visible work')}${metric('Team members', new Set((project.team || []).map(member => getId(member.user))).size)}${metric('Target delivery', date(project.dueDate), 'Project deadline')}</div>` +
+            `<div class="grid-2"><div class="stack">${panel('About this project', `<p class="prose">${escapeHtml(project.description || 'No project description has been added yet.')}</p>${project.scopeOfWork ? `<h3>Scope of work</h3><p class="prose">${escapeHtml(project.scopeOfWork)}</p>` : ''}`)}${panel('Recent activity', activityError ? `<p class="notice error">${escapeHtml(activityError)}</p>` : activityList(activities.slice(0, 10)))}</div><div class="stack">${panel('Project details', `<dl class="detail-list">${detail('Client', escapeHtml(project.client))}${detail('Priority', badge(project.priority))}${detail('Project owner', escapeHtml(project.createdBy?.name || 'Not set'))}${detail('Start date', date(project.startDate))}${detail('Due date', date(project.dueDate))}${detail('Current stage', escapeHtml(project.currentStage || 'Requirement'))}${project.capabilities?.viewQuote ? detail('Quoted price', escapeHtml(money(project.totalAmount))) : ''}</dl>`)}${panel('Stage progress', `<div class="stack">${(project.stages || []).map(stage => `<div><div class="inline" style="justify-content:space-between"><strong>${escapeHtml(stage.name)}</strong>${badge(stage.status)}</div>${progress(stage.status === 'completed' ? 100 : stage.items?.length ? stage.items.filter(item => item.done).length / stage.items.length * 100 : 0)}</div>`).join('')}</div>`)}</div></div>`;
+    }
+
+    function activityList(activities) {
+        return activities.length ? `<ul class="activity-list">${activities.map(activity => `<li><span class="avatar small" aria-hidden="true">${escapeHtml(initials(activity.userName))}</span><div><p><strong>${escapeHtml(activity.userName || (activity.type === 'payment' ? 'Payment update' : 'Project team'))}</strong> ${escapeHtml(activity.action || activity.note || activity.projectName || '')}</p><time datetime="${escapeHtml(activity.createdAt || activity.date)}">${dateTime(activity.createdAt || activity.date)}</time></div></li>`).join('')}</ul>` : '<p class="muted">No activity yet. Project updates will appear here.</p>';
+    }
+
+    function filteredTasks() { return state.tasks.filter(task => (!state.search || `${task.title} ${task.assigneeName || ''}`.toLowerCase().includes(state.search.toLowerCase())) && (!state.status || task.status === state.status)); }
+    function renderTasks(content = document.getElementById('project-panel') || document.getElementById('my-work-tasks')) {
+        const tasks = filteredTasks();
+        content.innerHTML = `<div class="toolbar"><div class="toolbar-start"><input id="task-search" class="search-input" type="search" aria-label="Search tasks" placeholder="Search tasks or assignees" value="${escapeHtml(state.search)}"><select id="task-status" aria-label="Task status">${options(taskStatuses, state.status, 'All statuses')}</select></div><div class="toolbar-end"><div class="segmented" aria-label="Task view"><button data-action="task-view" data-view="board" aria-pressed="${state.taskView === 'board'}">Board</button><button data-action="task-view" data-view="list" aria-pressed="${state.taskView === 'list'}">List</button></div>${isManager() ? button('Create task', 'new-task', '', 'primary') : ''}</div></div>` +
+            (state.taskTotal > state.tasks.length && page === 'project-detail' ? `<div class="notice">Showing ${state.tasks.length} of ${state.taskTotal} tasks. ${button('Load more', 'more-tasks', '', 'small')}</div>` : '') +
+            (state.taskView === 'board' ? `<div class="board" aria-label="Task board">${taskStatuses.map(status => `<section class="board-column" aria-label="${labels[status]}"><h3 class="column-heading"><span>${labels[status]}</span><span>${tasks.filter(task => task.status === status).length}</span></h3>${tasks.filter(task => task.status === status).map(task => `<button type="button" class="task-card" data-action="task-detail" data-id="${escapeHtml(getId(task))}"><span class="task-card-title">${escapeHtml(task.title)}</span><span class="muted" style="display:block;font-size:11px;margin-bottom:12px">${escapeHtml(task.stageName || task.role || 'General task')}</span><span class="task-card-meta"><span class="inline"><span class="task-key">TASK-${escapeHtml(getId(task).slice(-5).toUpperCase())}</span>${badge(task.priority)}</span><span class="avatar small" aria-label="${escapeHtml(task.assigneeName || 'Unassigned')}">${escapeHtml(initials(task.assigneeName || 'Unassigned'))}</span></span></button>`).join('') || '<div class="board-empty">No tasks</div>'}</section>`).join('')}</div>` :
+                table(['Task', 'Status', 'Priority', 'Assignee', 'Stage', 'Deadline'], tasks.map(task => `<tr><td class="primary-cell"><button class="button ghost small" data-action="task-detail" data-id="${escapeHtml(getId(task))}">${escapeHtml(task.title)}</button></td><td>${badge(task.status)}</td><td>${badge(task.priority)}</td><td>${person(task.assigneeName)}</td><td>${escapeHtml(task.stageName || '—')}</td><td>${date(task.deadline)}</td></tr>`), 'No matching tasks', 'Create a task or adjust your filters.'));
+    }
+
+    function taskForm(task = {}) {
+        const selectedRole = task.role === 'QA' ? 'QA Engineer' : task.role || 'Frontend Dev';
+        const members = (state.project.team || []).filter(member => member.role === selectedRole).map(member => ({ value: getId(member.user), label: member.user?.name || member.name }));
+        return `<div class="form-grid">${field('title', 'Task title', task.title, { required: true, full: true })}${field('description', 'Description', task.description, { type: 'textarea', full: true })}${field('type', 'Issue type', task.type || 'task', { options: ['task', 'bug', 'story'] })}${field('priority', 'Priority', task.priority || 'medium', { options: ['low', 'medium', 'high', 'critical'] })}${field('role', 'Discipline', selectedRole, { options: roles })}${field('assignee', 'Assignee', getId(task.assignee), { options: members, placeholder: 'Unassigned', help: 'All project members in this discipline are available.' })}${field('stageName', 'Stage', task.stageName || state.project.currentStage || '', { options: (state.project.stages || []).filter(stage => !stage.approved || stage.name === task.stageName).map(stage => stage.name), placeholder: 'Select stage', required: true })}${field('deadline', 'Deadline', inputDate(task.deadline), { type: 'date' })}</div>`;
+    }
+
+    function editTask(task) {
+        openDialog(task ? 'Edit task' : 'Create task', taskForm(task), async data => {
+            const payload = { ...data, assignee: data.assignee || null, deadline: data.deadline || null };
+            if (!task) payload.project = getId(state.project);
+            await request(task ? '/tasks/' + getId(task) : '/tasks', task ? 'PUT' : 'POST', payload);
+            toast(task ? 'Task updated' : 'Task created. Assignment notification queued.');
+            await loadProject();
+        }, task ? 'Save changes' : 'Create task');
+    }
+
+    function showTask(task) {
+        const ownsTask = getId(task.assignee) === getId(state.user);
+        const actions = `${(isManager() || ownsTask) && ['pending', 'blocked'].includes(task.status) ? button('Start work', 'task-transition', `data-id="${getId(task)}" data-transition="start"`, 'primary') : ''}${(isManager() || ownsTask) && ['in-progress', 'review'].includes(task.status) ? button(isManager() ? 'Mark done' : 'Submit for review', 'task-transition', `data-id="${getId(task)}" data-transition="complete"`, 'primary') : ''}${isManager() && task.status === 'completed' ? button('Reopen', 'task-transition', `data-id="${getId(task)}" data-transition="reopen"`) : ''}${isManager() ? button('Edit task', 'edit-task', `data-id="${getId(task)}"`) + button('Archive', 'archive-task', `data-id="${getId(task)}"`, 'danger') : ''}`;
+        openDialog(task.title, `<div class="inline" style="margin-bottom:20px">${badge(task.status)}${badge(task.priority)}</div><p class="prose">${escapeHtml(task.description || 'No description provided.')}</p><dl class="detail-list" style="margin:24px 0">${detail('Assignee', person(task.assigneeName))}${detail('Discipline', escapeHtml(task.role))}${detail('Stage', escapeHtml(task.stageName || 'Not set'))}${detail('Deadline', date(task.deadline))}${detail('Time logged', `${(Number(task.timeSpent || 0) / 3600).toFixed(1)} hours`)}</dl><div class="actions">${actions}</div>`, null);
+        if ((ownsTask || isManager()) && task.status !== 'completed') dialog.querySelector('.actions').insertAdjacentHTML('beforeend', button('Change status', 'task-status-change', `data-id="${getId(task)}"`));
+        if (ownsTask) dialog.querySelector('.actions').insertAdjacentHTML('beforeend', button('Log time', 'log-time', `data-id="${getId(task)}"`));
+    }
+
+    function renderStages(content) {
+        content.innerHTML = `<div class="toolbar"><p class="muted">Track delivery from requirements to handover. Completion requires review and approval.</p></div><div class="panel">${(state.project.stages || []).map((stage, index) => {
+            const workflow = stage.approvalWorkflow || {};
+            const controls = isManager() ? `${button('Edit stage', 'edit-stage', `data-stage="${getId(stage)}"`, 'small')}${!stage.approved ? button('Submit for review', 'stage-workflow', `data-stage="${getId(stage)}" data-step="submit-approval"`, 'small') : ''}${workflow.submittedAt && !stage.approved ? button('Review', 'stage-review', `data-stage="${getId(stage)}" data-step="subadmin-review"`, 'small') : ''}${isAdmin() && workflow.subadminReview?.status === 'approved' && !stage.approved ? button('Final approval', 'stage-review', `data-stage="${getId(stage)}" data-step="admin-approve"`, 'small primary') : ''}` : '';
+            return `<details class="stage-row" ${index === 0 ? 'open' : ''}><summary><span class="stage-title"><span class="stage-number">${index + 1}</span><span><strong>${escapeHtml(stage.name)}</strong><small style="display:block">${date(stage.deadline)} · ${(stage.items || []).filter(item => item.done).length}/${(stage.items || []).length} checklist items</small></span></span><span class="inline">${badge(stage.status)}${icon('arrow')}</span></summary><div class="stage-content"><p class="prose">${escapeHtml(stage.summary || 'Add a summary, checklist and delivery links to keep everyone aligned.')}</p><div class="checklist">${(stage.items || []).map(item => `<label><input type="checkbox" data-stage="${getId(stage)}" data-item="${getId(item)}" data-checklist="true" ${item.done ? 'checked' : ''} ${!isManager() || stage.approved ? 'disabled' : ''}><span>${escapeHtml(item.text)}</span></label>`).join('')}</div><dl class="detail-list">${[['Figma', stage.figmaUrl], ['Requirements', stage.requirementDocUrl], ['Repository', stage.repoUrl], ['Preview', stage.liveUrl], ['Client preview', stage.clientLiveUrl], ['Domain', stage.domainUrl]].filter(([, value]) => value).map(([label, value]) => detail(label, safeLink(value))).join('')}${workflow.submittedAt ? detail('Review', `${badge(workflow.subadminReview?.status || 'pending')} <small>${escapeHtml(workflow.subadminReview?.comment || '')}</small>`) : ''}${isAdmin() ? detail('Client visibility', stage.clientVisible ? 'Shared with client' : 'Internal only') : ''}</dl><div class="actions" style="margin-top:20px">${controls}${isAdmin() ? button(stage.clientVisible ? 'Make internal' : 'Share stage', 'stage-visibility', `data-stage="${getId(stage)}"`, 'small') : ''}</div></div></details>`;
+        }).join('')}</div>`;
+    }
+
+    function safeLink(value, text) {
+        try { const url = new URL(value, location.origin); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? `<a href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(text || value)}</a>` : escapeHtml(text || 'Invalid link'); }
+        catch { return escapeHtml(text || 'Invalid link'); }
+    }
+
+    function renderTeam(content) {
+        const team = state.project.team || [];
+        content.innerHTML = `<div class="toolbar"><p class="muted">Add multiple people to any discipline. Each task has its own assignee.</p>${isManager() ? button('Add people', 'add-team', '', 'primary') : ''}</div>` + table(['Person', 'Discipline', 'Email', 'Actions'], team.map(member => `<tr><td>${person(member.user?.name || member.name)}</td><td>${escapeHtml(member.role)}</td><td>${escapeHtml(member.user?.email || '—')}</td><td>${isManager() ? button('Remove', 'remove-team', `data-id="${escapeHtml(getId(member.user))}" data-role="${escapeHtml(member.role)}"`, 'small ghost') : '—'}</td></tr>`), 'Build your project team', 'Assign a project manager and add the people responsible for delivery.');
+        if (isAdmin()) content.querySelector('.toolbar').insertAdjacentHTML('beforeend', button('Client access', 'client-access'));
+    }
+
+    async function renderStatus(content) {
+        const result = await request('/projects/' + getId(state.project) + '/client-overview');
+        const overview = result.data;
+        content.innerHTML = `<div class="metrics">${metric('Project progress', `${Number(overview.progress) || 0}%`)}${metric('Current stage', overview.currentStage || 'Requirement')}${metric('Waiting on client', `${overview.totalClientDelayDays || 0} days`)}${metric('Delivery date', date(overview.dueDate))}</div>` +
+            table(['Stage', 'Status', 'Work owner', 'Waiting', 'Reason', 'Actions'], (overview.stageOverview || []).map(stage => `<tr><td><strong>${escapeHtml(stage.name)}</strong></td><td>${badge(stage.status)}</td><td>${escapeHtml(stage.currentHolder || 'agency')}</td><td>${Math.max(0, Number(stage.waitingHours) || 0)} hours</td><td>${escapeHtml(stage.holderReason || '—')}</td><td>${isManager() ? button('Change owner', 'stage-holder', `data-stage="${escapeHtml(stage.stageId)}"`, 'small') : '—'}</td></tr>`));
+    }
+
+    async function renderMeetings(content) {
+        state.meetings = (await request('/meetings/project/' + getId(state.project))).data;
+        content.innerHTML = `<div class="toolbar"><p class="muted">Times are shown in your local timezone. Invites use Asia/Kolkata.</p>${isManager() ? button('Schedule meeting', 'new-meeting', '', 'primary') : ''}</div>` + table(['Meeting', 'When', 'Duration', 'Attendees', 'Status', 'Actions'], state.meetings.map(meeting => `<tr><td class="primary-cell"><strong>${escapeHtml(meeting.title)}</strong><small>${escapeHtml(meeting.stage || meeting.type)}</small></td><td class="nowrap">${dateTime(meeting.scheduledAt)}</td><td>${Number(meeting.duration)} min</td><td>${(meeting.attendees || []).length} people</td><td>${badge(meeting.status)}</td><td><div class="actions">${meeting.meetingLink && meeting.status !== 'cancelled' ? safeLink(meeting.meetingLink, 'Join') : ''}${isManager() ? button('Edit', 'edit-meeting', `data-id="${getId(meeting)}"`, 'small') : ''}${isManager() && meeting.status !== 'cancelled' ? button('Cancel', 'cancel-meeting', `data-id="${getId(meeting)}"`, 'small ghost') : ''}</div></td></tr>`), 'No meetings scheduled', 'Schedule a discussion with an agenda and email invitations for attendees.');
+    }
+
+    function renderAssets(content) {
+        const assets = (state.project.stages || []).flatMap(stage => (stage.assetRequests || []).map(asset => ({ ...asset, stageId: getId(stage), stageName: stage.name })));
+        state.assets = assets;
+        content.innerHTML = `<div class="toolbar"><p class="muted">Keep requested files and client deliverables in one place.</p>${isManager() ? button('Request asset', 'new-asset', '', 'primary') : ''}</div>` + table(['Asset', 'Stage', 'Status', 'File', 'Requested', 'Actions'], assets.map(asset => `<tr><td class="primary-cell"><strong>${escapeHtml(asset.label)}</strong><small>${escapeHtml(asset.note || asset.type)}</small></td><td>${escapeHtml(asset.stageName)}</td><td>${badge(asset.status)}</td><td>${asset.fileUrl ? safeLink(asset.fileUrl, asset.fileName || 'Download file') : 'No file yet'}</td><td class="nowrap">${date(asset.requestedAt)}</td><td>${isManager() ? `<div class="actions">${button('Upload', 'upload-asset', `data-id="${getId(asset)}" data-stage="${asset.stageId}"`, 'small')}${button('Review', 'review-asset', `data-id="${getId(asset)}" data-stage="${asset.stageId}"`, 'small ghost')}</div>` : '—'}</td></tr>`), 'No assets requested', 'Request a logo, content, brand guide or other project input.');
+    }
+
+    async function renderPayments(content) {
+        if (!isAdmin()) throw new Error('Payments are available to admins only');
+        const client = state.tab === 'client-pay';
+        state.payments = (await request(client ? '/payments/client/' + getId(state.project) : '/payments/developer/project/' + getId(state.project))).data;
+        const settled = state.payments.filter(payment => payment.status === (client ? 'received' : 'paid')).reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+        const pending = state.payments.filter(payment => payment.status === 'pending').reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+        content.innerHTML = `<div class="notice">Admin-only financial workspace. Cancelled entries are excluded from totals.</div><div class="metrics">${metric(client ? 'Quoted project price' : 'Total paid', money(client ? state.project.totalAmount : settled))}${metric(client ? 'Received' : 'Pending payouts', money(client ? settled : pending))}${metric(client ? 'Pending collections' : 'Records', client ? money(pending) : state.payments.length)}${metric(client ? 'Overdue' : 'Cancelled', client ? money(state.payments.filter(payment => payment.status === 'pending' && payment.dueDate && new Date(payment.dueDate) < new Date()).reduce((sum, payment) => sum + Number(payment.amount), 0)) : state.payments.filter(payment => payment.status === 'cancelled').length)}</div><div class="toolbar"><p class="muted">${client ? 'Client receipts and scheduled milestones' : 'Developer payouts for this project'}</p><div class="actions">${client && !state.payments.length ? button('Generate schedule', 'generate-schedule') : ''}${button(client ? 'Record receipt' : 'Record payout', 'new-payment', '', 'primary')}</div></div>` +
+            table([client ? 'Milestone' : 'Developer', 'Amount', 'Status', client ? 'Due date' : 'Discipline', 'Paid on', 'Actions'], state.payments.map(payment => `<tr><td class="primary-cell"><strong>${escapeHtml(client ? payment.displayLabel || payment.label : payment.developer?.name || payment.developerName)}</strong><small>${escapeHtml(payment.note || '')}</small></td><td>${money(payment.amount)}</td><td>${badge(payment.status)}</td><td>${client ? date(payment.dueDate) : escapeHtml(payment.role || '—')}</td><td>${payment.status === 'received' || payment.status === 'paid' ? date(payment.date) : '—'}</td><td>${button('Update status', 'payment-status', `data-id="${getId(payment)}"`, 'small')}</td></tr>`), 'No payment records', client ? 'Generate the agreed schedule or record a client receipt.' : 'Record a payout after confirming the developer and amount.');
+    }
+
+    function financialConfig(project = {}) {
+        return `<div class="field full"><h3>Payment schedule · Admin only</h3><small>Amounts use INR. Advance plus custom milestone percentages must total 100%.</small></div>${field('advancePercent', 'Advance (%)', project.advancePercent ?? 25, { type: 'number', min: 0, max: 100 })}${field('milestones', 'Milestone count', project.milestones || 3, { type: 'number', min: 1, max: 12 })}${field('advanceDueDate', 'Advance due after (days)', project.advanceDueDate ?? 1, { type: 'number', min: 0, max: 365 })}${field('milestoneDueDate', 'Milestone grace period (days)', project.milestoneDueDate ?? 15, { type: 'number', min: 0, max: 365 })}${field('milestonePercentages', 'Custom milestone percentages (optional)', (project.milestonesData || []).map(milestone => milestone.percentage).filter(value => value !== undefined).join(', '), { full: true, help: 'For example: advance 25%, milestones 25, 25, 25. Leave blank to split the remainder evenly.' })}`;
+    }
+    function scheduleInput(data) {
+        for (const name of ['totalAmount', 'advancePercent', 'milestones', 'advanceDueDate', 'milestoneDueDate']) if (data[name] !== undefined) data[name] = Number(data[name]);
+        if (data.milestonePercentages !== undefined) {
+            data.milestonesData = data.milestonePercentages.trim() ? data.milestonePercentages.split(',').map((value, index) => ({ title: `Milestone ${index + 1}`, percentage: Number(value.trim()) })) : [];
+            if (data.milestonesData.length) data.milestones = data.milestonesData.length;
+            delete data.milestonePercentages;
+        }
+        return data;
+    }
+    function projectForm(project = {}) {
+        const quote = !project._id || project.capabilities?.viewQuote;
+        return `<div class="form-grid">${field('name', 'Project name', project.name, { required: true })}${field('client', 'Client name', project.client, { required: true })}${field('type', 'Project type', project.type || 'web', { options: ['web', 'mobile', 'desktop', 'ecommerce', 'crm', 'api', 'other'] })}${field('priority', 'Priority', project.priority || 'medium', { options: ['low', 'medium', 'high', 'critical'] })}${field('startDate', 'Start date', inputDate(project.startDate || new Date()), { type: 'date', required: true })}${field('dueDate', 'Target delivery', inputDate(project.dueDate), { type: 'date', required: true })}${quote ? field('totalAmount', 'Quoted project price (INR)', project.totalAmount || 0, { type: 'number', min: 0, help: 'Visible to Admin and the SubAdmin who created this project.' }) : ''}${!project._id ? field('clientEmail', 'Client email', '', { type: 'email', help: 'Client account access is enabled separately by an admin.' }) : ''}${field('description', 'Description', project.description, { type: 'textarea', full: true })}${isAdmin() && !project._id ? financialConfig(project) : ''}</div>`;
+    }
+
+    function renderProjectForm() {
+        if (!canCreate()) throw new Error('Only Admin and SubAdmin can create projects');
+        main.innerHTML = heading('Create project', 'Start with the essentials. Add your team and plan tasks next.', '', 'Create project') + `<form class="panel panel-body" data-form="create-project" style="max-width:900px">${projectForm()}<div class="form-actions"><a class="button" href="/projects">Cancel</a><button type="submit" class="button primary">Create project</button></div><p class="form-error" role="alert" hidden></p></form>`;
+    }
+
+    function meetingForm(meeting = {}) {
+        const localDate = meeting.scheduledAt ? new Date(new Date(meeting.scheduledAt).getTime() - new Date(meeting.scheduledAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+        return `<div class="form-grid">${field('title', 'Meeting title', meeting.title, { full: true, required: true })}${field('scheduledAt', 'Date and time (your local timezone)', localDate, { type: 'datetime-local', required: true })}${field('duration', 'Duration (minutes)', meeting.duration || 30, { type: 'number', min: 5, max: 1440, required: true })}${field('type', 'Meeting type', meeting.type || 'google-meet', { options: ['google-meet', 'zoom', 'teams', 'phone-call', 'in-person', 'other'] })}${field('stage', 'Stage', meeting.stage, { options: (state.project.stages || []).map(stage => stage.name), placeholder: 'General meeting' })}${field('meetingLink', 'Meeting link', meeting.meetingLink, { type: 'url', full: true })}${field('attendeeEmails', 'Attendee emails', (meeting.attendees || []).map(attendee => attendee.email).filter(Boolean).join(', '), { full: true, help: 'Separate email addresses with commas. Only these people receive the invitation.' })}${field('agenda', 'Agenda', meeting.agenda, { type: 'textarea', full: true })}${meeting._id ? field('status', 'Status', meeting.status, { options: ['scheduled', 'rescheduled', 'completed', 'cancelled'] }) : ''}</div>`;
+    }
+
+    function editMeeting(meeting) {
+        openDialog(meeting ? 'Edit meeting' : 'Schedule meeting', meetingForm(meeting), async data => {
+            const attendees = data.attendeeEmails.split(',').map(email => email.trim()).filter(Boolean).map(email => ({ email, name: email.split('@')[0], role: email.toLowerCase() === state.project.clientAccess?.clientEmail?.toLowerCase() ? 'client' : 'developer' }));
+            delete data.attendeeEmails;
+            data.attendees = attendees; data.scheduledAt = new Date(data.scheduledAt).toISOString(); data.duration = Number(data.duration);
+            if (!meeting) data.project = getId(state.project);
+            const result = await request(meeting ? '/meetings/' + getId(meeting) : '/meetings', meeting ? 'PUT' : 'POST', data);
+            toast(result.notifications?.failed ? 'Meeting saved, but some notifications could not be queued. Update to retry.' : 'Meeting saved. Invitations queued for delivery.');
+            await renderProject();
+        }, meeting ? 'Save and notify' : 'Schedule meeting');
+    }
+
+    async function renderMyWork() {
+        const result = await request('/tasks?assignee=' + getId(state.user) + '&limit=100');
+        state.tasks = result.data; state.taskTotal = result.total; state.project = null;
+        main.innerHTML = heading('My work', 'Your assigned tasks, priorities and delivery commitments.') + `<div class="metrics">${metric('Assigned to you', result.total)}${metric('In progress', state.tasks.filter(task => task.status === 'in-progress').length)}${metric('In review', state.tasks.filter(task => task.status === 'review').length)}${metric('Done', state.tasks.filter(task => task.status === 'completed').length)}</div><div id="my-work-tasks"></div>`;
+        renderTasks(document.getElementById('my-work-tasks'));
+    }
+
+    function renderLogin() {
+        document.title = 'Sign in · Kinnovance';
+        document.getElementById('app-layout').innerHTML = `<div class="login-layout" style="grid-column:1/-1"><section class="login-story"><div class="login-brand"><img src="/images/logo.svg" alt=""><span>KINNOVANCE</span></div><h1>Clear priorities.<br>Confident delivery.</h1><p>One workspace for your projects, people and the work that moves them forward.</p></section><main class="login-form-area"><form class="login-form" data-form="login"><div class="login-brand"><img src="/images/logo.svg" alt=""><span>KINNOVANCE</span></div><h2>Welcome back</h2><p>Sign in to your project workspace.</p><p class="form-error" role="alert" hidden></p>${field('email', 'Email address', '', { type: 'email', required: true, autocomplete: 'username' })}${field('password', 'Password', '', { type: 'password', required: true, autocomplete: 'current-password' })}<button class="button primary" type="submit">Sign in</button><p class="login-note">Need an account or help signing in?<br>Contact your workspace administrator.</p></form></main></div>`;
+        document.querySelector('.login-form [type="submit"]').insertAdjacentHTML('beforebegin', '<p style="text-align:right;font-size:12px"><a href="/forgot-password">Forgot password?</a></p>');
+        if (query.get('reset') === 'success') document.querySelector('.login-form h2').insertAdjacentHTML('afterend', '<div class="notice">Password reset complete. Sign in with your new password.</div>');
+    }
+
+    function renderAccountRecovery() {
+        const reset = page === 'reset-password';
+        document.title = (reset ? 'Reset password' : 'Forgot password') + ' · Kinnovance';
+        document.getElementById('app-layout').innerHTML = `<div class="login-layout" style="grid-column:1/-1"><section class="login-story"><div class="login-brand"><img src="/images/logo.svg" alt=""><span>KINNOVANCE</span></div><h1>Your workspace.<br>Secure by default.</h1><p>Recover your account with a private, single-use password reset link.</p></section><main class="login-form-area"><form class="login-form" data-form="${reset ? 'reset-password' : 'forgot-password'}"><div class="login-brand"><img src="/images/logo.svg" alt=""><span>KINNOVANCE</span></div><h2>${reset ? 'Choose a new password' : 'Forgot your password?'}</h2><p>${reset ? 'Use at least 8 characters. Resetting signs out previous sessions.' : 'Enter your work email to request a reset link.'}</p><p class="form-error" role="alert" hidden></p>${reset ? field('newPassword', 'New password', '', { type: 'password', required: true, autocomplete: 'new-password' }) + field('confirmPassword', 'Confirm new password', '', { type: 'password', required: true, autocomplete: 'new-password' }) : field('email', 'Email address', '', { type: 'email', required: true, autocomplete: 'username' })}<button type="submit" class="button primary">${reset ? 'Reset password' : 'Request reset link'}</button><p class="login-note"><a href="/login">Back to sign in</a></p></form></main></div>`;
+    }
+
+    async function renderProfile() {
+        const user = (await request('/auth/me')).data;
+        main.innerHTML = heading('Your profile', 'Manage your personal information and account security.') + `<div class="profile-hero"><span class="avatar large" aria-hidden="true">${escapeHtml(initials(user.name))}</span><div><h1>${escapeHtml(user.name)}</h1><p>${escapeHtml(user.designation || labels[user.role])}</p><small>${escapeHtml(user.email)}</small></div></div><div class="grid-2"><form class="panel panel-body" data-form="profile"><h2>Personal information</h2><div class="form-grid">${field('name', 'Full name', user.name, { required: true })}${field('email', 'Email address', user.email, { required: true, type: 'email' })}${field('phone', 'Phone number', user.phone, { type: 'tel' })}${field('designation', 'Job title', user.designation)}${field('skills', 'Skills', (user.skills || []).join(', '), { full: true, help: 'Separate skills with commas.' })}</div><p class="form-error" role="alert" hidden></p><div class="form-actions"><button type="submit" class="button primary">Save profile</button></div></form><div class="stack">${panel('Account', `<dl class="detail-list">${detail('Role', badge(labels[user.role]))}${detail('Status', badge(user.isActive ? 'active' : 'archived'))}${detail('Joined', date(user.createdAt))}</dl>`)}<form class="panel panel-body" data-form="password"><h2>Change password</h2><p class="muted">Changing your password signs out your other sessions.</p><div class="stack">${field('currentPassword', 'Current password', '', { type: 'password', required: true, autocomplete: 'current-password' })}${field('newPassword', 'New password', '', { type: 'password', required: true, autocomplete: 'new-password', help: 'Use at least 8 characters.' })}</div><p class="form-error" role="alert" hidden></p><div class="form-actions"><button type="submit" class="button">Update password</button></div></form></div></div>`;
+    }
+
+    async function renderUsers() {
+        if (!canCreate()) throw new Error('You do not have access to the people directory');
+        state.users = (await request('/users')).data;
+        drawUsers();
+    }
+    function drawUsers() {
+        const users = state.users.filter(user => (!state.search || `${user.name} ${user.email} ${user.designation || ''}`.toLowerCase().includes(state.search.toLowerCase())) && (!state.status || user.role === state.status));
+        main.innerHTML = heading('People', isAdmin() ? 'Your workspace directory, profiles and access controls.' : 'People you created and manage in this workspace.', button('Add person', 'new-user', '', 'primary')) + `<div class="metrics">${metric('People', state.users.length)}${metric('Active accounts', state.users.filter(user => user.isActive).length)}${metric('Developers', state.users.filter(user => user.role === 'developer').length)}${metric('Project managers', state.users.filter(user => user.role === 'subadmin').length)}</div><div class="toolbar"><div class="toolbar-start"><input type="search" id="user-search" class="search-input" placeholder="Search people" aria-label="Search people" value="${escapeHtml(state.search)}"><select id="user-role" aria-label="Filter by role">${options(isAdmin() ? ['admin', 'subadmin', 'developer', 'client'] : ['developer'], state.status, 'All roles')}</select></div><span class="muted">${users.length} people</span></div>` + table(['Person', 'Role', 'Job title', 'Projects', 'Status', 'Joined'], users.map(user => `<tr><td class="primary-cell"><a href="/user-detail?id=${getId(user)}">${person(user.name, user.email)}</a></td><td>${escapeHtml(labels[user.role])}</td><td>${escapeHtml(user.designation || '—')}</td><td>${Number(user.projectCount) || 0}</td><td>${badge(user.isActive ? 'active' : 'archived')}</td><td>${date(user.createdAt)}</td></tr>`), 'No people found', 'Add a person or adjust your search.');
+    }
+
+    async function renderUserDetail() {
+        state.userDetail = (await request('/users/' + encodeURIComponent(query.get('id')) + '/detail')).data;
+        const { user, stats, projects, payments, timeline, permissions } = state.userDetail;
+        main.innerHTML = `<div class="breadcrumb"><a href="/users">People</a><span>/</span><span>${escapeHtml(user.name)}</span></div>` + heading(user.name, user.designation || labels[user.role], permissions.canEdit ? button('Edit person', 'edit-user') : '') + `<div class="profile-hero"><span class="avatar large" aria-hidden="true">${escapeHtml(initials(user.name))}</span><div><p>${escapeHtml(user.email)}</p><div class="inline" style="margin-top:8px">${badge(labels[user.role])}${badge(user.isActive ? 'active' : 'archived')}</div></div></div><div class="metrics">${metric('Projects', stats.projectCount || 0)}${metric('Tasks completed', stats.tasksCompleted || 0)}${metric('Time logged', `${(Number(stats.totalHoursSeconds || 0) / 3600).toFixed(1)} h`)}${isAdmin() ? metric('Confirmed payouts', money(stats.totalPaid)) : metric('Member since', date(user.createdAt))}</div><div class="grid-2"><div class="stack">${panel('Contact & professional details', `<dl class="detail-list">${detail('Email', escapeHtml(user.email))}${detail('Phone', escapeHtml(user.phone || 'Not added'))}${detail('Job title', escapeHtml(user.designation || 'Not added'))}${detail('Skills', escapeHtml((user.skills || []).join(', ') || 'Not added'))}${detail('Created by', escapeHtml(user.createdBy?.name || 'Workspace administrator'))}${detail('Joined', date(user.createdAt))}${isAdmin() ? detail('Hourly rate', escapeHtml(money(user.hourRate || user.hourlyRate))) : ''}</dl>`)}${panel('Project memberships', projects?.length ? table(['Project', 'Status', 'Progress', 'Due date'], projects.map(project => `<tr><td><a href="/project-detail?id=${getId(project)}">${escapeHtml(project.name)}</a></td><td>${badge(project.status)}</td><td>${Number(project.progress) || 0}%</td><td>${date(project.dueDate)}</td></tr>`)) : '<p class="muted">No visible project memberships.</p>')}</div><div class="stack">${panel('Recent activity', activityList((timeline || []).slice(0, 15)))}${isAdmin() ? panel('Recent payouts', (payments || []).length ? table(['Project', 'Amount', 'Status'], payments.slice(0, 10).map(payment => `<tr><td>${escapeHtml(payment.projectName)}</td><td>${money(payment.amount)}</td><td>${badge(payment.status || 'paid')}</td></tr>`)) : '<p class="muted">No payouts recorded.</p>') : ''}</div></div>`;
+    }
+
+    function userForm(user = {}) {
+        return `<div class="form-grid">${field('name', 'Full name', user.name, { required: true })}${field('email', 'Email address', user.email, { type: 'email', required: true })}${!user._id ? field('password', 'Initial password', '', { type: 'password', required: true, autocomplete: 'new-password' }) : ''}${field('role', 'Role', user.role || 'developer', { options: isAdmin() ? ['admin', 'subadmin', 'developer', 'client'] : ['developer'] })}${field('phone', 'Phone number', user.phone, { type: 'tel' })}${field('designation', 'Job title', user.designation)}${field('skills', 'Skills', (user.skills || []).join(', '), { full: true, help: 'Separate skills with commas.' })}${isAdmin() ? field('hourlyRate', 'Hourly rate (INR)', user.hourRate || user.hourlyRate || 0, { type: 'number', min: 0 }) : ''}${user._id ? field('isActive', 'Account status', String(user.isActive), { options: [{ value: 'true', label: 'Active' }, { value: 'false', label: 'Deactivated' }] }) : ''}</div>`;
+    }
+
+    async function renderLeadsPage() {
+        if (!canCreate()) throw new Error('You do not have access to leads');
+        if (page === 'create-lead') { main.innerHTML = heading('Create lead', 'Capture client requirements and the expected project value.') + `<form class="panel panel-body" data-form="create-lead" style="max-width:900px">${leadForm()}<p class="form-error" role="alert" hidden></p><div class="form-actions"><a class="button" href="/leads">Cancel</a><button type="submit" class="button primary">Create lead</button></div></form>`; return; }
+        if (page === 'lead-detail') { await renderLeadDetail(); return; }
+        state.leads = (await request('/leads')).data;
+        drawLeads();
+    }
+    function drawLeads() {
+        const leads = state.leads.filter(lead => (!state.search || `${lead.firstName} ${lead.lastName || ''} ${lead.company} ${lead.email}`.toLowerCase().includes(state.search.toLowerCase())) && (!state.status || lead.status === state.status));
+        main.innerHTML = heading('Leads', 'Manage opportunities from the first conversation to project kickoff.', '<a class="button primary" href="/create-lead">Create lead</a>') + `<div class="metrics">${metric('Leads', state.leads.length)}${metric('New', state.leads.filter(lead => lead.status === 'new').length)}${metric('In conversation', state.leads.filter(lead => ['contacted', 'quoted'].includes(lead.status)).length)}${metric('Converted', state.leads.filter(lead => lead.status === 'converted').length)}</div><div class="toolbar"><div class="toolbar-start"><input type="search" id="lead-search" class="search-input" placeholder="Search leads" aria-label="Search leads" value="${escapeHtml(state.search)}"><select id="lead-status" aria-label="Lead status">${options(['new', 'contacted', 'quoted', 'converted', 'rejected'], state.status, 'All statuses')}</select></div><span class="muted">${leads.length} leads</span></div>` + table(['Lead', 'Company', 'Status', 'Type', 'Budget', 'Created'], leads.map(lead => `<tr><td class="primary-cell"><a href="/lead-detail?id=${getId(lead)}">${escapeHtml([lead.firstName, lead.lastName].filter(Boolean).join(' '))}</a><small>${escapeHtml(lead.email)}</small></td><td>${escapeHtml(lead.company)}</td><td>${badge(lead.status)}</td><td>${escapeHtml(lead.projectType)}</td><td>${lead.budget !== undefined ? money(lead.budget) : 'Restricted'}</td><td>${date(lead.createdAt)}</td></tr>`), 'No leads found', 'Create an opportunity or adjust your filters.');
+    }
+    function leadForm(lead = {}) {
+        return `<div class="form-grid">${field('firstName', 'First name', lead.firstName, { required: true })}${field('lastName', 'Last name', lead.lastName)}${field('company', 'Company', lead.company, { required: true })}${field('email', 'Email address', lead.email, { required: true, type: 'email' })}${field('phone', 'Phone number', lead.phone, { type: 'tel' })}${field('projectType', 'Project type', lead.projectType || 'web', { options: ['web', 'mobile', 'desktop', 'ecommerce', 'crm', 'api', 'other'] })}${field('budget', 'Expected budget (INR)', lead.budget || 0, { type: 'number', min: 0 })}${field('leadSource', 'Source', lead.leadSource || 'manual', { options: ['manual', 'form', 'email', 'phone', 'referral', 'other'] })}${lead._id ? field('status', 'Status', lead.status, { options: ['new', 'contacted', 'quoted', 'rejected'] }) : ''}${field('description', 'Requirements', lead.description, { type: 'textarea', full: true })}</div>`;
+    }
+    async function renderLeadDetail() {
+        const lead = (await request('/leads/' + encodeURIComponent(query.get('id')))).data;
+        state.lead = lead;
+        main.innerHTML = `<div class="breadcrumb"><a href="/leads">Leads</a><span>/</span><span>${escapeHtml(lead.company)}</span></div>` + heading(lead.company, [lead.firstName, lead.lastName].filter(Boolean).join(' '), `${badge(lead.status)}${lead.status !== 'converted' ? button('Edit lead', 'edit-lead') + button('Convert to project', 'convert-lead', '', 'primary') : `<a class="button primary" href="/project-detail?id=${escapeHtml(getId(lead.convertedToProjectId))}">Open project</a>`}`) + `<div class="grid-2"><div class="stack">${panel('Requirements', `<p class="prose">${escapeHtml(lead.description || 'No requirements added yet.')}</p>`)}${panel('Documents', (lead.attachments || []).length ? `<ul>${lead.attachments.map(attachment => `<li style="margin-bottom:10px">${safeLink(attachment.filePath, attachment.originalName || attachment.filename || 'Download document')}</li>`).join('')}</ul>` : '<p class="muted">No documents uploaded.</p>', button('Upload', 'lead-upload', '', 'small'))}</div>${panel('Lead details', `<dl class="detail-list">${detail('Contact', escapeHtml([lead.firstName, lead.lastName].filter(Boolean).join(' ')))}${detail('Email', escapeHtml(lead.email))}${detail('Phone', escapeHtml(lead.phone || 'Not added'))}${detail('Project type', escapeHtml(lead.projectType))}${detail('Expected budget', lead.budget !== undefined ? money(lead.budget) : 'Restricted')}${detail('Source', escapeHtml(lead.leadSource))}${detail('Created by', escapeHtml(lead.createdBy?.name || 'Workspace team'))}${detail('Created', date(lead.createdAt))}</dl>`)}</div>`;
+    }
+
+    async function renderDocuments() {
+        state.projects = (await request('/projects')).data;
+        const projectId = query.get('id') || state.projects[0]?._id;
+        main.innerHTML = heading('Documents', 'Project documentation, review and controlled client sharing.') + `<div class="toolbar"><div class="toolbar-start"><label for="document-project" class="muted">Project</label><select id="document-project" style="max-width:360px" aria-label="Select document project">${options(state.projects.map(project => ({ value: getId(project), label: project.name })), projectId, state.projects.length ? undefined : 'No projects available')}</select></div><div class="actions">${canCreate() && projectId ? button('Create document', 'new-document', '', 'primary') : ''}</div></div><div id="document-list"></div>`;
+        if (!projectId) { document.getElementById('document-list').innerHTML = empty('No projects available', 'Your project documents will appear here once you have access to a project.'); return; }
+        await loadDocuments(projectId);
+    }
+    async function loadDocuments(projectId) {
+        state.documentProject = projectId;
+        state.documents = (await request('/documents/project/' + projectId)).data;
+        document.getElementById('document-list').innerHTML = table(['Document', 'Type', 'Status', 'Visibility', 'Updated', 'Actions'], state.documents.map(document => `<tr><td class="primary-cell"><button class="button ghost small" data-action="document-detail" data-id="${getId(document)}">${escapeHtml(document.title)}</button></td><td>${escapeHtml(document.type)}</td><td>${badge(document.status)}</td><td>${document.visibility === 'client' ? 'Client shared' : 'Internal'}</td><td>${date(document.updatedAt)}</td><td><div class="actions">${isAdmin() && document.status === 'draft' ? button('Approve', 'approve-document', `data-id="${getId(document)}"`, 'small') : ''}${isAdmin() && document.status === 'approved' && ['requirement', 'design-brief', 'stage-summary', 'fulfillment-plan', 'tracking-sheet', 'feedback-request'].includes(document.type) ? button('Share with client', 'share-document', `data-id="${getId(document)}"`, 'small') : ''}</div></td></tr>`), 'No documents yet', 'Create project documentation and submit it for review before sharing.');
+    }
+    function documentContent(content) {
+        let text = String(content || 'This document is empty.');
+        try { text = JSON.stringify(JSON.parse(text), null, 2); } catch {
+            if (/<[a-z][\s\S]*>/i.test(text)) { const parsed = new DOMParser().parseFromString(text, 'text/html'); parsed.querySelectorAll('script,style,iframe,object').forEach(element => element.remove()); text = parsed.body.textContent; }
+        }
+        return `<pre class="prose" style="font-family:inherit;margin:0">${escapeHtml(text)}</pre>`;
+    }
+
+    async function renderEmailDelivery() {
+        if (!isAdmin()) throw new Error('Email delivery is available to admins only');
+        const result = await request('/notifications/mail');
+        main.innerHTML = heading('Email delivery', 'Monitor queued workflow notifications and retry failed deliveries.', button('Refresh', 'refresh-mail')) +
+            (!result.configured || !result.deliveryEnabled ? `<div class="notice">${!result.configured ? 'SMTP is not configured. Set verified sender credentials in the server environment.' : 'Delivery is paused. Notifications remain safely queued until email delivery is enabled.'}</div>` : '') +
+            `<div class="metrics">${metric('Queued', result.counts.pending || 0)}${metric('Sending', result.counts.sending || 0)}${metric('SMTP accepted', result.counts.sent || 0)}${metric('Needs attention', result.counts.failed || 0)}</div><p class="muted">SMTP acceptance is not confirmation of inbox delivery. Transient failures retry automatically, up to six attempts.</p>` +
+            table(['Notification', 'Recipient', 'Status', 'Attempts', 'Created', 'Actions'], result.data.map(job => `<tr><td class="primary-cell"><strong>${escapeHtml(job.subject)}</strong><small>${escapeHtml(job.lastError || '')}</small></td><td>${escapeHtml(job.to)}</td><td>${badge(job.status)}</td><td>${Number(job.attempts) || 0}/6</td><td>${dateTime(job.createdAt)}</td><td>${job.status === 'failed' ? button('Retry', 'retry-mail', `data-id="${getId(job)}"`, 'small') : '—'}</td></tr>`), 'No notifications yet', 'Task assignments, meeting updates and other workflow events will appear here.');
+    }
+
+    async function renderClientProject() {
+        const project = state.project;
+        const view = state.clientView;
+        const requests = (await request('/client-tasks/' + getId(project))).data;
+        state.clientRequests = requests;
+        main.innerHTML = heading(project.name, 'Your project progress and collaboration space.', badge(project.mode), project.name) + `<div class="metrics">${metric('Overall progress', `${Number(project.progress) || 0}%`)}${metric('Current stage', project.currentStage || 'Requirement')}${metric('Target delivery', date(project.dueDate))}${metric('Your open requests', requests.filter(task => task.assignedBy === 'admin' && task.status !== 'completed').length)}</div><div class="stack">${panel('Delivery stages', table(['Stage', 'Status', 'Progress', 'Deadline'], (view.phases || []).map(stage => `<tr><td><strong>${escapeHtml(stage.name)}</strong></td><td>${badge(stage.status)}</td><td>${Number(stage.completionRate) || 0}%</td><td>${date(stage.deadline)}</td></tr>`)))}${panel('Requests & feedback', table(['Stage', 'Request', 'From', 'Status', 'Actions'], requests.map(task => `<tr><td>${escapeHtml(task.phase)}</td><td class="primary-cell">${escapeHtml(task.description)}</td><td>${task.assignedBy === 'client' ? 'You' : 'Project team'}</td><td>${badge(task.status)}</td><td>${task.assignedBy === 'admin' && task.status !== 'completed' ? button(task.status === 'pending' ? 'Start' : 'Complete', 'client-request-status', `data-id="${getId(task)}" data-step="${task.status === 'pending' ? 'start' : 'complete'}"`, 'small') : '—'}</td></tr>`)), button('New request', 'new-client-request', '', 'small'))}${panel('Assets needed from you', table(['Asset', 'Stage', 'Action'], (view.pendingFromClient || []).map(asset => `<tr><td>${escapeHtml(asset.label)}</td><td>${escapeHtml(asset.stageName)}</td><td>${button('Upload', 'upload-asset', `data-id="${escapeHtml(asset.assetId)}" data-stage="${escapeHtml(asset.stageId)}"`, 'small')}</td></tr>`)))}</div>`;
+    }
+
+    const actions = {};
+    document.addEventListener('click', async event => {
+        const target = event.target.closest('[data-action]');
+        if (!target || target.disabled) return;
+        const action = actions[target.dataset.action];
+        if (!action) return;
+        target.disabled = true;
+        try { await action(target); } catch (failure) { toast(failure.message); } finally { if (target.isConnected) target.disabled = false; }
+    });
+
+    actions['close-dialog'] = closeDialog;
+    actions['toggle-navigation'] = () => {
+        const open = document.getElementById('app-layout').classList.toggle('navigation-open');
+        document.getElementById('sidebar-backdrop').hidden = !open;
+        document.querySelector('[aria-controls="sidebar"]').setAttribute('aria-expanded', String(open));
+        updateNavigationAccess();
+        if (open) document.querySelector('#sidebar a')?.focus(); else document.querySelector('[aria-controls="sidebar"]')?.focus();
+    };
+    document.getElementById('sidebar-backdrop').addEventListener('click', actions['toggle-navigation']);
+    actions.logout = async () => { await request('/auth/logout', 'POST'); localStorage.removeItem('token'); localStorage.removeItem('user'); location.assign('/login'); };
+    actions['project-tab'] = async target => {
+        state.tab = target.dataset.tab; state.search = ''; state.status = '';
+        const url = new URL(location.href); url.searchParams.set('tab', state.tab); history.replaceState(null, '', url);
+        await renderProject(); document.getElementById('tab-' + state.tab)?.focus();
+    };
+    actions['refresh-project'] = loadProject;
+    actions['task-view'] = target => { state.taskView = target.dataset.view; renderTasks(); };
+    actions['new-task'] = () => editTask();
+    actions['task-status-change'] = target => {
+        const task = state.tasks.find(task => getId(task) === target.dataset.id);
+        const transitions = { pending: ['in-progress', 'blocked'], 'in-progress': ['pending', 'blocked', 'review', ...(isManager() ? ['completed'] : [])], review: ['in-progress', 'blocked', ...(isManager() ? ['completed'] : [])], blocked: ['pending', 'in-progress'] };
+        openDialog('Change task status', field('status', 'Move task to', '', { options: transitions[task.status] || [], required: true }), async data => {
+            await request('/tasks/' + target.dataset.id + '/status', 'PUT', data); if (page === 'my-work') await renderMyWork(); else await loadProject(); toast('Task status updated');
+        });
+    };
+    actions['log-time'] = target => openDialog('Log work time', `<div class="form-grid">${field('minutes', 'Time spent (minutes)', '', { type: 'number', min: 1, max: 1440, required: true })}${field('date', 'Work date', inputDate(new Date()), { type: 'date', required: true })}${field('description', 'What did you work on?', '', { type: 'textarea', full: true, maxlength: 500 })}</div>`, async data => {
+        await request('/timelogs', 'POST', { task: target.dataset.id, duration: Math.round(Number(data.minutes) * 60), date: data.date, description: data.description }); if (page === 'my-work') await renderMyWork(); else await loadProject(); toast('Work time logged');
+    }, 'Log time');
+    actions['edit-task'] = target => editTask(state.tasks.find(task => getId(task) === target.dataset.id));
+    actions['task-detail'] = async target => { const task = state.tasks.find(task => getId(task) === target.dataset.id); if (page === 'my-work') state.project = (await request('/projects/' + getId(task.project))).data; showTask(task); };
+    actions['task-transition'] = async target => { await request('/tasks/' + target.dataset.id + '/' + target.dataset.transition, 'PUT', {}); closeDialog(); if (page === 'my-work') await renderMyWork(); else await loadProject(); toast('Task status updated'); };
+    actions['archive-task'] = target => openDialog('Archive task?', '<p>The task will leave the active board. Its history and time logs are preserved.</p>', async () => { await request('/tasks/' + target.dataset.id, 'DELETE'); await loadProject(); toast('Task archived'); }, 'Archive task');
+    actions['more-tasks'] = async () => {
+        const response = await request('/tasks?project=' + getId(state.project) + '&limit=100&page=' + (Math.floor(state.tasks.length / 100) + 1));
+        state.tasks.push(...response.data); renderTasks();
+    };
+
+    actions['edit-project'] = () => openDialog('Edit project', projectForm(state.project), async data => {
+        if (data.totalAmount !== undefined) data.totalAmount = Number(data.totalAmount);
+        await request('/projects/' + getId(state.project), 'PUT', data); await loadProject(); toast('Project updated');
+    });
+    actions['edit-stage'] = target => {
+        const stage = state.project.stages.find(stage => getId(stage) === target.dataset.stage);
+        openDialog('Edit ' + stage.name, `<div class="form-grid">${field('status', 'Status', stage.status, { options: ['pending', 'in-progress', 'blocked', 'waiting-client'] })}${field('deadline', 'Deadline', inputDate(stage.deadline), { type: 'date' })}${field('summary', 'Stage summary', stage.summary, { type: 'textarea', full: true })}${field('figmaUrl', 'Figma URL', stage.figmaUrl, { type: 'url' })}${field('requirementDocUrl', 'Requirements URL', stage.requirementDocUrl, { type: 'url' })}${field('repoUrl', 'Repository URL', stage.repoUrl, { type: 'url' })}${field('liveUrl', 'Preview URL', stage.liveUrl, { type: 'url' })}${field('clientLiveUrl', 'Client preview URL', stage.clientLiveUrl, { type: 'url' })}${field('domainUrl', 'Domain URL', stage.domainUrl, { type: 'url' })}</div>`, async data => {
+            await request('/projects/' + getId(state.project) + '/stages/' + getId(stage), 'PUT', { ...data, deadline: data.deadline || null }); await loadProject(); toast('Stage updated');
+        });
+    };
+    actions['stage-workflow'] = async target => { await request('/projects/' + getId(state.project) + '/stages/' + target.dataset.stage + '/' + target.dataset.step, 'PUT', {}); await loadProject(); toast('Stage submitted for review'); };
+    actions['stage-review'] = target => openDialog(target.dataset.step === 'admin-approve' ? 'Final stage approval' : 'Review stage', `<div class="form-grid">${field('status', 'Decision', 'approved', { options: ['approved', 'rejected'] })}${field('comment', 'Review comment', '', { type: 'textarea', full: true })}</div>`, async data => { await request('/projects/' + getId(state.project) + '/stages/' + target.dataset.stage + '/' + target.dataset.step, 'PUT', data); await loadProject(); toast('Review saved'); });
+    actions['stage-visibility'] = async target => { const stage = state.project.stages.find(stage => getId(stage) === target.dataset.stage); await request('/projects/' + getId(state.project) + '/stages/' + getId(stage) + '/visibility', 'PUT', { clientVisible: !stage.clientVisible }); await loadProject(); toast('Client visibility updated'); };
+    actions['stage-holder'] = target => openDialog('Change work owner', `<div class="form-grid">${field('holder', 'Work is waiting with', 'agency', { options: [{ value: 'agency', label: 'Project team' }, { value: 'client', label: 'Client' }, { value: 'testing', label: 'QA team' }, { value: 'review', label: 'Reviewer' }] })}${field('reason', 'Reason', '', { type: 'textarea', full: true, required: true })}</div>`, async data => { await request('/projects/' + getId(state.project) + '/stages/' + target.dataset.stage + '/holder', 'PUT', data); await loadProject(); toast('Work owner updated'); });
+    actions['add-team'] = async () => {
+        const users = (await request('/users')).data.filter(user => user.isActive && user.role !== 'client');
+        openDialog('Add people to this project', `${field('teamRole', 'Discipline', 'Frontend Dev', { options: roles })}<p class="muted" style="margin-top:16px">Select one or more people. A discipline can have multiple team members.</p><div class="selection-list">${users.map(user => `<label><input type="checkbox" name="members" value="${getId(user)}" data-user-role="${escapeHtml(user.role)}">${person(user.name, user.email)}</label>`).join('')}</div>`, async (data, formData) => {
+            const members = formData.getAll('members'); if (!members.length) throw new Error('Select at least one person');
+            const team = [...state.project.team.map(member => ({ user: getId(member.user), role: member.role })), ...members.filter(userId => !state.project.team.some(member => getId(member.user) === userId && member.role === data.teamRole)).map(userId => ({ user: userId, role: data.teamRole }))];
+            await request('/projects/' + getId(state.project), 'PUT', { team }); await loadProject(); toast('Project team updated');
+        }, 'Add to project');
+    };
+    actions['client-access'] = async () => {
+        const clients = (await request('/users')).data.filter(user => user.role === 'client' && user.isActive);
+        if (!clients.length) { openDialog('Client access', '<p>Create an active client account in People before enabling project access.</p><a class="button" href="/users">Open People</a>', null); return; }
+        const access = state.project.clientAccess || {};
+        const selected = (access.users || []).map(getId);
+        openDialog('Client project access', `<div class="form-grid">${field('enabled', 'Access status', String(!!access.enabled), { options: [{ value: 'true', label: 'Enabled' }, { value: 'false', label: 'Disabled' }] })}${field('clientName', 'Client contact name', access.clientName || state.project.client)}${field('clientEmail', 'Primary notification recipient', access.clientEmail || clients[0].email, { options: clients.map(client => ({ value: client.email, label: client.email })), full: true })}</div><p class="muted" style="margin-top:18px">Only selected client accounts can open this project. Internal financial and credential documents remain private.</p><div class="selection-list">${clients.map(client => `<label><input type="checkbox" name="clients" value="${getId(client)}" ${selected.includes(getId(client)) ? 'checked' : ''}>${person(client.name, client.email)}</label>`).join('')}</div>`, async (data, formData) => {
+            const users = formData.getAll('clients'); const enabled = data.enabled === 'true';
+            await request('/projects/' + getId(state.project), 'PUT', { clientAccess: { enabled, users, clientName: data.clientName, clientEmail: users.length ? data.clientEmail : '' } });
+            await loadProject(); toast('Client account access updated');
+        });
+    };
+    actions['remove-team'] = target => openDialog('Remove project membership?', '<p>Existing task assignments must be reassigned before removing a person from their discipline.</p>', async () => {
+        await request('/projects/' + getId(state.project), 'PUT', { team: state.project.team.filter(member => !(getId(member.user) === target.dataset.id && member.role === target.dataset.role)).map(member => ({ user: getId(member.user), role: member.role })) }); await loadProject(); toast('Project membership removed');
+    }, 'Remove membership');
+    actions['new-meeting'] = () => editMeeting();
+    actions['edit-meeting'] = target => editMeeting(state.meetings.find(meeting => getId(meeting) === target.dataset.id));
+    actions['cancel-meeting'] = target => openDialog('Cancel meeting?', '<p>Attendees will receive a cancellation notification and calendar update. The meeting history is preserved.</p>', async () => { await request('/meetings/' + target.dataset.id, 'DELETE'); await renderProject(); toast('Meeting cancelled. Notifications queued.'); }, 'Cancel meeting');
+    actions['new-asset'] = () => openDialog('Request an asset', `<div class="form-grid">${field('stageId', 'Stage', '', { options: state.project.stages.map(stage => ({ value: getId(stage), label: stage.name })), required: true })}${field('type', 'Asset type', 'content', { options: ['logo', 'content', 'brand-guide', 'api-keys', 'approval', 'other'] })}${field('label', 'What do you need?', '', { required: true, full: true })}${field('note', 'Instructions', '', { type: 'textarea', full: true })}</div>`, async data => { const stageId = data.stageId; delete data.stageId; await request('/projects/' + getId(state.project) + '/stages/' + stageId + '/asset-requests', 'POST', data); await loadProject(); toast('Asset requested. Client notification queued if configured.'); }, 'Create request');
+    actions['upload-asset'] = target => openDialog('Upload requested asset', '<div class="field"><label for="asset-file">Select a file (up to 10 MB)</label><input id="asset-file" name="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx" required><small>Files are private and require project access to download.</small></div>', async (data, formData) => { await request('/projects/' + getId(state.project) + '/stages/' + target.dataset.stage + '/asset-requests/' + target.dataset.id, 'PUT', formData); await loadProject(); toast('Asset uploaded'); }, 'Upload');
+    actions['review-asset'] = target => openDialog('Review asset', `<div class="form-grid">${field('status', 'Status', 'received', { options: ['pending', 'received', 'rejected'] })}${field('note', 'Review note', '', { type: 'textarea', full: true })}</div>`, async data => { await request('/projects/' + getId(state.project) + '/stages/' + target.dataset.stage + '/asset-requests/' + target.dataset.id, 'PUT', data); await loadProject(); toast('Asset review saved'); });
+    actions['generate-schedule'] = () => openDialog('Generate payment schedule', `<div class="form-grid">${financialConfig(state.project)}</div><p class="muted" style="margin-top:18px">The agreed price is ${money(state.project.totalAmount)}. Existing financial records are never replaced.</p>`, async data => { await request('/payments/client/generate/' + getId(state.project), 'POST', scheduleInput(data)); await loadProject(); toast('Payment schedule generated'); }, 'Generate schedule');
+    actions['new-payment'] = () => {
+        const client = state.tab === 'client-pay';
+        const pending = state.payments.filter(payment => payment.status === 'pending');
+        const recipient = client ? pending.length
+            ? field('paymentId', 'Unpaid milestone', '', { options: pending.map(payment => ({ value: getId(payment), label: `${payment.displayLabel || payment.label} · ${money(payment.amount)}` })), placeholder: 'Select a milestone', required: true })
+            : field('label', 'Receipt label', 'Other', { options: ['Advance Payment', 'Final Payment', 'Other'] })
+            : field('developer', 'Developer', '', { options: [...new Map(state.project.team.map(member => [getId(member.user), { value: getId(member.user), label: member.user?.name || member.name }])).values()], required: true, placeholder: 'Select a person' });
+        openDialog(client ? 'Record client receipt' : 'Record developer payout', `<div class="form-grid">${recipient}${field('amount', 'Amount (INR)', '', { type: 'number', min: 0.01, required: true, help: client && pending.length ? 'Record the full selected milestone; do not create a duplicate receipt.' : '' })}${field('date', 'Payment date', inputDate(new Date()), { type: 'date', required: true })}${field('note', 'Reference or note', '', { type: 'textarea', full: true, maxlength: 500 })}</div>`, async data => {
+            await request(client ? '/payments/client' : '/payments/developer', 'POST', { ...data, amount: Number(data.amount), project: getId(state.project) }); await renderProject(); toast('Payment recorded');
+        }, 'Record payment');
+    };
+    actions['financial-audit'] = async () => {
+        const events = (await request('/notifications/financial-audit/' + getId(state.project))).data;
+        openDialog('Financial audit history', events.length ? events.map(event => `<details class="stage-row"><summary><span><strong>${escapeHtml(event.kind.replace(/-/g, ' '))}</strong><small style="display:block">${escapeHtml(event.actor?.name || 'Admin')} · ${dateTime(event.createdAt)}</small></span>${icon('arrow')}</summary><div class="panel-body"><p>${escapeHtml(event.reason || 'No reason recorded')}</p><h3>Before</h3>${documentContent(JSON.stringify(event.before || null, null, 2))}<h3 style="margin-top:20px">After</h3>${documentContent(JSON.stringify(event.after || null, null, 2))}</div></details>`).join('') : '<p class="muted">No financial events have been recorded for this project yet.</p>', null);
+    };
+    actions['payment-status'] = target => {
+        const client = state.tab === 'client-pay'; const payment = state.payments.find(payment => getId(payment) === target.dataset.id);
+        openDialog('Update payment status', `<div class="form-grid">${field('status', 'Status', payment.status, { options: client ? ['pending', 'received', 'cancelled'] : ['pending', 'paid', 'cancelled'] })}${field('date', 'Payment date', inputDate(payment.date || new Date()), { type: 'date' })}${field('note', 'Reason or reference', payment.note, { type: 'textarea', full: true, required: true, maxlength: 500 })}</div>`, async data => { await request('/payments/' + (client ? 'client' : 'developer') + '/' + getId(payment), 'PUT', data); await renderProject(); toast('Payment status updated'); });
+    };
+
+    actions['new-user'] = () => openDialog('Add person', userForm(), async data => { data.skills = data.skills.split(',').map(skill => skill.trim()).filter(Boolean); await request('/users', 'POST', data); await renderUsers(); toast('Person added'); }, 'Create account');
+    actions['edit-user'] = () => openDialog('Edit person', userForm(state.userDetail.user), async data => { data.skills = data.skills.split(',').map(skill => skill.trim()).filter(Boolean); data.isActive = data.isActive === 'true'; await request('/users/' + getId(state.userDetail.user), 'PUT', data); await renderUserDetail(); toast('Account updated'); });
+    actions['edit-lead'] = () => openDialog('Edit lead', leadForm(state.lead), async data => { delete data.leadSource; await request('/leads/' + getId(state.lead), 'PUT', data); await renderLeadDetail(); toast('Lead updated'); });
+    actions['convert-lead'] = () => openDialog('Convert lead to project', `<div class="form-grid">${field('projectName', 'Project name', state.lead.company + ' project', { required: true, full: true })}${field('totalAmount', 'Quoted project price (INR)', state.lead.budget || 0, { type: 'number', min: 0 })}${field('dueDate', 'Target delivery', '', { type: 'date', required: true })}${field('priority', 'Priority', 'medium', { options: ['low', 'medium', 'high', 'critical'] })}</div><p class="muted" style="margin-top:16px">This creates one linked project. Retrying conversion opens the same project.</p>`, async data => { const result = await request('/leads/' + getId(state.lead) + '/convert-to-project', 'POST', data); location.assign('/project-detail?id=' + getId(result.data.project)); }, 'Convert to project');
+    actions['lead-upload'] = () => openDialog('Upload lead documents', '<div class="field"><label for="lead-documents">Documents (up to 5 MB each)</label><input type="file" id="lead-documents" name="documents" accept=".pdf,.doc,.docx,.txt" multiple required></div>', async (data, formData) => { await request('/leads/' + getId(state.lead) + '/upload', 'POST', formData); await renderLeadDetail(); toast('Documents uploaded'); }, 'Upload');
+    actions['new-document'] = () => openDialog('Create document', `<div class="form-grid">${field('title', 'Document title', '', { required: true, full: true })}${field('type', 'Document type', 'requirement', { options: isAdmin() ? ['requirement', 'quotation', 'agreement', 'design-brief', 'handover'] : ['requirement', 'design-brief'] })}${field('content', 'Content', '', { type: 'textarea', required: true, full: true, maxlength: 20000 })}</div>`, async data => { await request('/documents', 'POST', { ...data, project: state.documentProject }); await loadDocuments(state.documentProject); toast('Draft document created'); }, 'Create draft');
+    actions['document-detail'] = target => { const document = state.documents.find(document => getId(document) === target.dataset.id); openDialog(document.title, `<div class="inline" style="margin-bottom:20px">${badge(document.status)}<span class="muted">${escapeHtml(document.type)}</span></div>${documentContent(document.content)}`, null); };
+    actions['approve-document'] = target => openDialog('Approve document?', '<p>Confirm that the content is accurate and ready to share. Editing it again resets approval.</p>', async () => { await request('/documents/' + target.dataset.id + '/approve', 'PUT', {}); await loadDocuments(state.documentProject); toast('Document approved'); }, 'Approve');
+    actions['share-document'] = target => openDialog('Share with client?', '<p>The approved document becomes visible to the bound client account. An email notification is queued.</p>', async () => { await request('/generator/documents/' + target.dataset.id + '/send-to-client', 'PUT', {}); await loadDocuments(state.documentProject); toast('Document shared. Notification queued.'); }, 'Share document');
+    actions['new-client-request'] = () => openDialog('New project request', `<div class="form-grid">${field('phase', 'Stage', 'Requirement', { options: ['Requirement', 'Design', 'Frontend', 'Backend', 'QA', 'Hosting', 'Delivery'] })}${field('description', 'What do you need?', '', { type: 'textarea', required: true, full: true })}</div>`, async data => { await request('/client-tasks/' + getId(state.project), 'POST', data); await loadProject(); toast('Request submitted'); }, 'Submit request');
+    actions['client-request-status'] = async target => { await request('/client-tasks/' + target.dataset.id + '/' + target.dataset.step, 'PUT', {}); await loadProject(); toast('Request updated'); };
+    actions['refresh-mail'] = renderEmailDelivery;
+    actions['retry-mail'] = async target => { await request('/notifications/mail/' + target.dataset.id + '/retry', 'POST', {}); await renderEmailDelivery(); toast('Notification queued for another delivery attempt'); };
+
+    document.addEventListener('submit', async event => {
+        const form = event.target.closest('[data-form]'); if (!form) return;
+        event.preventDefault(); const submit = form.querySelector('[type="submit"]'); const error = form.querySelector('.form-error');
+        submit.disabled = true; if (error) error.hidden = true;
+        const data = Object.fromEntries(new FormData(form));
+        try {
+            if (form.dataset.form === 'login') {
+                await request('/auth/login', 'POST', data); localStorage.removeItem('token'); localStorage.removeItem('user');
+                const next = query.get('next'); location.assign(next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : '/projects');
+            }
+            if (form.dataset.form === 'forgot-password') {
+                const result = await request('/auth/forgot-password', 'POST', data);
+                form.innerHTML = `<h2>Check your email</h2><p>${escapeHtml(result.message)}</p><a class="button" href="/login">Back to sign in</a>`;
+            }
+            if (form.dataset.form === 'reset-password') {
+                if (data.newPassword !== data.confirmPassword) throw new Error('The passwords do not match');
+                await request('/auth/reset-password', 'POST', { token: query.get('token'), newPassword: data.newPassword });
+                location.assign('/login?reset=success');
+            }
+            if (form.dataset.form === 'create-project') { const result = await request('/projects', 'POST', scheduleInput(data)); location.assign('/project-detail?id=' + getId(result.data)); }
+            if (form.dataset.form === 'profile') { data.skills = data.skills.split(',').map(skill => skill.trim()).filter(Boolean); await request('/auth/updatedetails', 'PUT', data); state.user = (await request('/auth/me')).data; navigation(); toast('Profile updated'); }
+            if (form.dataset.form === 'password') { await request('/auth/updatepassword', 'PUT', data); form.reset(); toast('Password updated. Other sessions have been signed out.'); }
+            if (form.dataset.form === 'create-lead') { const result = await request('/leads', 'POST', { ...data, budget: Number(data.budget || 0) }); location.assign('/lead-detail?id=' + getId(result.data)); }
+        } catch (failure) { if (error) { error.textContent = failure.message; error.hidden = false; } else toast(failure.message); }
+        finally { submit.disabled = false; }
+    });
+
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && document.getElementById('app-layout').classList.contains('navigation-open')) actions['toggle-navigation']();
+        if (event.key === 'Tab' && mobileNavigation.matches && !dialog.open && document.getElementById('app-layout').classList.contains('navigation-open')) {
+            const focusable = [...document.querySelectorAll('#sidebar a, #sidebar button')];
+            if (event.shiftKey && document.activeElement === focusable[0]) { event.preventDefault(); focusable.at(-1).focus(); }
+            else if (!event.shiftKey && document.activeElement === focusable.at(-1)) { event.preventDefault(); focusable[0].focus(); }
+        }
+        if (!event.target.matches('[role="tab"]') || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        const tabs = [...document.querySelectorAll('[role="tab"]')];
+        const current = tabs.indexOf(event.target);
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        event.preventDefault(); tabs[next].click();
+    });
+
+    document.addEventListener('change', event => {
+        if (event.target.dataset.checklist) {
+            const checkbox = event.target; checkbox.disabled = true;
+            request('/projects/' + getId(state.project) + '/stages/' + checkbox.dataset.stage + '/items/' + checkbox.dataset.item, 'PUT', { done: checkbox.checked }).then(loadProject).catch(failure => { checkbox.checked = !checkbox.checked; toast(failure.message); }).finally(() => { checkbox.disabled = false; });
+        }
+        if (event.target.id === 'project-status') { state.status = event.target.value; renderProjects(); }
+        if (event.target.id === 'task-status') { state.status = event.target.value; renderTasks(); }
+        if (event.target.id === 'user-role') { state.status = event.target.value; drawUsers(); }
+        if (event.target.id === 'lead-status') { state.status = event.target.value; drawLeads(); }
+        if (event.target.id === 'document-project') loadDocuments(event.target.value).catch(failure => toast(failure.message));
+        if (event.target.id === 'field-paymentId') {
+            const payment = state.payments.find(payment => getId(payment) === event.target.value);
+            if (payment) document.getElementById('field-amount').value = payment.amount;
+        }
+        if (event.target.id === 'field-teamRole') document.querySelectorAll('[data-user-role]').forEach(checkbox => {
+            checkbox.disabled = event.target.value === 'Project Manager' && !['admin', 'subadmin'].includes(checkbox.dataset.userRole);
+            if (checkbox.disabled) checkbox.checked = false;
+        });
+        if (event.target.id === 'field-role' && dialog.querySelector('#field-assignee')) {
+            dialog.querySelector('#field-assignee').innerHTML = options((state.project?.team || []).filter(member => member.role === event.target.value).map(member => ({ value: getId(member.user), label: member.user?.name || member.name })), '', 'Unassigned');
+        }
+    });
+    document.addEventListener('input', event => {
+        if (!['project-search', 'task-search', 'user-search', 'lead-search'].includes(event.target.id)) return;
+        const inputId = event.target.id; const cursor = event.target.selectionStart;
+        state.search = event.target.value;
+        if (inputId === 'project-search') renderProjects(); else if (inputId === 'user-search') drawUsers(); else if (inputId === 'lead-search') drawLeads(); else renderTasks();
+        const input = document.getElementById(inputId); input.focus(); input.setSelectionRange(cursor, cursor);
+    });
+
+    async function bootstrap() {
+        if (page === 'login') { renderLogin(); return; }
+        if (['forgot-password', 'reset-password'].includes(page)) { renderAccountRecovery(); return; }
+        state.user = (await request('/auth/me')).data;
+        navigation();
+        document.title = 'Kinnovance · ' + ({ 'my-work': 'My work', 'project-detail': 'Project', projects: 'Projects', users: 'People', profile: 'Your profile' }[page] || 'Workspace');
+        if (page === 'projects') { state.projects = (await request('/projects')).data; renderProjects(); }
+        else if (page === 'project-detail' || page === 'client-portal' || page === 'client-panel') await loadProject();
+        else if (page === 'my-work') await renderMyWork();
+        else if (page === 'add-project') renderProjectForm();
+        else if (page === 'profile') await renderProfile();
+        else if (page === 'users') await renderUsers();
+        else if (page === 'user-detail') await renderUserDetail();
+        else if (['leads', 'lead-detail', 'create-lead'].includes(page)) await renderLeadsPage();
+        else if (['documents', 'document-center'].includes(page)) await renderDocuments();
+        else if (page === 'email-delivery') await renderEmailDelivery();
+        else throw new Error('This workspace page is not available');
+    }
+
+    bootstrap().catch(failure => { main.innerHTML = heading('Unable to load this page') + `<div class="notice error" role="alert">${escapeHtml(failure.message)}</div><a class="button" href="/projects">Back to projects</a>`; });
+})();

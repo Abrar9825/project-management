@@ -13,6 +13,8 @@ const {
 
 const { protect, adminSubadminOnly } = require('../middleware/auth.middleware');
 const { handleValidation } = require('../middleware/validation.middleware');
+const TimeLog = require('../models/TimeLog.model');
+const { internalOnly, projectParam, resourceParam } = require('../middleware/projectAccess.middleware');
 
 // Validation rules
 const createTimeLogValidation = [
@@ -21,7 +23,9 @@ const createTimeLogValidation = [
 ];
 
 // Apply protect middleware to all routes
-router.use(protect);
+router.use(protect, internalOnly);
+router.param('projectId', projectParam);
+router.param('id', resourceParam(TimeLog, { ownerField: 'user', allowOwnerWrites: true }));
 
 // My time log routes
 router.get('/my', getMyTimeLogs);

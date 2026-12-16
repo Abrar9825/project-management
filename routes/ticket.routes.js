@@ -14,6 +14,8 @@ const {
 
 const { protect, adminOnly, adminSubadminOnly } = require('../middleware/auth.middleware');
 const { handleValidation } = require('../middleware/validation.middleware');
+const SupportTicket = require('../models/SupportTicket.model');
+const { projectParam, projectBody, resourceParam, internalOnly } = require('../middleware/projectAccess.middleware');
 
 const createTicketValidation = [
     body('project').notEmpty().withMessage('Project is required'),
@@ -21,13 +23,15 @@ const createTicketValidation = [
     body('type').isIn(['bug-fix', 'support', 'feature-request', 'version-update', 'general']).withMessage('Invalid ticket type')
 ];
 
-router.use(protect);
+router.use(protect, internalOnly);
+router.param('projectId', projectParam);
+router.param('id', resourceParam(SupportTicket, { ownerField: 'assignee', allowOwnerWrites: true }));
 
 router.get('/project/:projectId', getTickets);
 router.get('/project/:projectId/stats', getTicketStats);
 
 router.route('/')
-    .post(createTicketValidation, handleValidation, createTicket);
+    .post(createTicketValidation, handleValidation, projectBody, createTicket);
 
 router.route('/:id')
     .get(getTicket)

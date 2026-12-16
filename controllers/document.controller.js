@@ -3,14 +3,16 @@ const Project = require('../models/Project.model');
 const { Activity } = require('../models/Activity.model');
 const { sendDocumentSharedEmail, sendNotificationEmail } = require('../services/emailService');
 const User = require('../models/User.model');
+const { documentScope } = require('../services/documentPolicy');
+const { pick, serializeProject } = require('../services/accessPolicy');
 
 // @desc    Get all documents for a project
 // @route   GET /api/documents/project/:projectId
 // @access  Private
 exports.getDocuments = async (req, res) => {
     try {
-        let query = { project: req.params.projectId };
-        if (req.query.type) query.type = req.query.type;
+        let query = { $and: [{ project: req.params.projectId }, documentScope(req.user)] };
+        if (req.query.type) query.$and.push({ type: req.query.type });
 
         const documents = await Document.find(query)
             .populate('generatedBy', 'name')
@@ -85,7 +87,16 @@ exports.updateDocument = async (req, res) => {
         let doc = await Document.findById(req.params.id);
         if (!doc) return res.status(404).json({ success: false, error: 'Document not found' });
 
-        doc = await Document.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+        const allowedFields = ['title', 'content', 'fields', 'stage'];
+        if (req.user.role === 'admin') allowedFields.push('visibility');
+        const unsupported = Object.keys(req.body).filter(field => !allowedFields.includes(field));
+        if (unsupported.length) return res.status(400).json({ success: false, error: 'Unsupported document fields: ' + unsupported.join(', ') });
+        const updates = pick(req.body, allowedFields);
+        updates.status = 'draft';
+        updates.visibility = 'internal';
+        updates.approvedAt = null;
+        updates.approvedBy = null;
+        doc = await Document.findByIdAndUpdate(req.params.id, updates, { returnDocument: 'after', runValidators: true });
 
         res.status(200).json({ success: true, data: doc });
     } catch (err) {
@@ -265,7 +276,7 @@ exports.generateDocumentWithAI = async (req, res) => {
         const aiService = require('../services/aiService');
 
         // Generate document using AI from description
-        const generatedContent = await aiService.generateDocumentFromDescription(type, description, project);
+        const generatedContent = await aiService.generateDocumentFromDescription(type, description, serializeProject(project, req.user));
 
         if (!generatedContent) {
             return res.status(500).json({ 
@@ -341,6 +352,7 @@ exports.shareDocument = async (req, res) => {
             projectName: doc.projectName,
             status: doc.status,
             createdAt: doc.createdAt,
+            project: doc.project,
             sharedBy: req.user.name
         });
 
@@ -354,7 +366,7 @@ exports.shareDocument = async (req, res) => {
             type: 'general'
         });
 
-        res.status(200).json({ success: true, message: `Document shared with ${name} (${email})` });
+        res.status(200).json({ success: true, message: 'Document notification queued for delivery' });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -391,7 +403,7 @@ exports.sendEmailNotification = async (req, res) => {
             linkText: linkText || 'View Details'
         });
 
-        res.status(200).json({ success: true, message: `Notification sent to ${recipientName} (${recipientEmail})` });
+        res.status(200).json({ success: true, message: 'Notification queued for delivery' });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }

@@ -12,16 +12,25 @@ const MonthlyReportSchema = new mongoose.Schema({
     },
     reportMonth: {
         type: Number, // 1-12
+        min: 1,
+        max: 12,
+        validate: Number.isInteger,
         required: true
     },
     reportYear: {
         type: Number,
+        min: 2000,
+        max: 2100,
+        validate: Number.isInteger,
         required: true
     },
     period: {
         startDate: Date,
-        endDate: Date
+        endDate: Date,
+        timezone: String
     },
+    snapshotAt: { type: Date, default: Date.now },
+    calculationBasis: String,
     // Stage Progress
     stageProgress: [{
         stageName: String,

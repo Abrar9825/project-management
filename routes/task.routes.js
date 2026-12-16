@@ -13,22 +13,26 @@ const {
     startTask,
     completeTask,
     reopenTask,
-    getTaskStats
+    getTaskStats,
+    updateTaskStatus
 } = require('../controllers/task.controller');
 
 const { protect, adminOnly, adminSubadminOnly } = require('../middleware/auth.middleware');
 const { handleValidation } = require('../middleware/validation.middleware');
+const Task = require('../models/Task.model');
+const { internalOnly, resourceParam, projectBody, manageProject } = require('../middleware/projectAccess.middleware');
 
 // Validation rules
 const createTaskValidation = [
     body('project').notEmpty().withMessage('Project is required'),
     body('title').trim().notEmpty().withMessage('Task title is required'),
-    body('role').isIn(['Frontend Dev', 'Backend Dev', 'Designer', 'QA', 'DevOps', 'Project Manager']).withMessage('Invalid role'),
-    body('deadline').isISO8601().withMessage('Valid deadline is required')
+    body('role').isIn(['Frontend Dev', 'Backend Dev', 'Designer', 'QA Engineer', 'QA', 'DevOps', 'Project Manager']).withMessage('Invalid role'),
+    body('deadline').optional({ values: 'falsy' }).isISO8601().withMessage('Select a valid deadline')
 ];
 
 // Apply protect middleware to all routes
-router.use(protect);
+router.use(protect, internalOnly);
+router.param('id', resourceParam(Task, { ownerField: 'assignee', allowOwnerWrites: true }));
 
 // My tasks routes (for all users)
 router.get('/my', getMyTasks);
@@ -40,7 +44,7 @@ router.get('/stats', getTaskStats);
 // Task CRUD routes
 router.route('/')
     .get(getTasks)
-    .post(adminSubadminOnly, createTaskValidation, handleValidation, createTask);
+    .post(adminSubadminOnly, createTaskValidation, handleValidation, projectBody, manageProject, createTask);
 
 router.route('/:id')
     .get(getTask)
@@ -51,5 +55,6 @@ router.route('/:id')
 router.put('/:id/start', startTask);
 router.put('/:id/complete', completeTask);
 router.put('/:id/reopen', reopenTask);
+router.put('/:id/status', updateTaskStatus);
 
 module.exports = router;

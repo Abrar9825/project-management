@@ -21,8 +21,8 @@ const { handleValidation } = require('../middleware/validation.middleware');
 const createUserValidation = [
     body('name').trim().notEmpty().withMessage('Name is required'),
     body('email').isEmail().withMessage('Please add a valid email'),
-    body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
-    body('role').isIn(['admin', 'subadmin', 'developer']).withMessage('Invalid role')
+    body('password').isLength({ min: 8, max: 128 }).withMessage('Password must be 8–128 characters'),
+    body('role').isIn(['admin', 'subadmin', 'developer', 'client']).withMessage('Invalid role')
 ];
 
 // Apply protect middleware to all routes

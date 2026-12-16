@@ -2,187 +2,118 @@ const Meeting = require('../models/Meeting.model');
 const Project = require('../models/Project.model');
 const { Activity } = require('../models/Activity.model');
 const { sendMeetingScheduledEmail } = require('../services/emailService');
+const { projectScope, pick, fail } = require('../services/accessPolicy');
+const { safeUrl } = require('../config/publicUrl');
+const meetingView = (meeting, user) => user.role === 'client'
+    ? pick(meeting.toObject(), ['_id', 'project', 'projectName', 'title', 'type', 'meetingLink', 'scheduledAt', 'duration', 'agenda', 'stage', 'status'])
+    : meeting;
 
-// @desc    Get all meetings for a project
-// @route   GET /api/meetings/project/:projectId
-// @access  Private
-exports.getMeetings = async (req, res) => {
-    try {
-        let query = { project: req.params.projectId };
-        if (req.query.status) query.status = req.query.status;
-
-        const meetings = await Meeting.find(query)
-            .populate('createdBy', 'name')
-            .sort({ scheduledAt: -1 });
-
-        res.status(200).json({ success: true, count: meetings.length, data: meetings });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
+const handle = action => async (req, res, next) => {
+    try { await action(req, res); } catch (error) { next(error); }
 };
 
-// @desc    Get upcoming meetings for a project
-// @route   GET /api/meetings/project/:projectId/upcoming
-// @access  Private
-exports.getUpcomingMeetings = async (req, res) => {
-    try {
-        const meetings = await Meeting.find({
-            project: req.params.projectId,
-            status: 'scheduled',
-            scheduledAt: { $gte: new Date() }
-        }).sort({ scheduledAt: 1 }).limit(5);
-
-        res.status(200).json({ success: true, count: meetings.length, data: meetings });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
+const validateMeeting = data => {
+    if (data.meetingLink && !safeUrl(data.meetingLink)) fail(400, 'Meeting links must use HTTP or HTTPS');
+    if (data.scheduledAt !== undefined && Number.isNaN(new Date(data.scheduledAt).getTime())) fail(400, 'A valid meeting date is required');
+    if (data.duration !== undefined && (!Number.isInteger(Number(data.duration)) || Number(data.duration) < 5 || Number(data.duration) > 1440)) {
+        fail(400, 'Meeting duration must be between 5 and 1440 minutes');
     }
-};
-
-// @desc    Get single meeting
-// @route   GET /api/meetings/:id
-// @access  Private
-exports.getMeeting = async (req, res) => {
-    try {
-        const meeting = await Meeting.findById(req.params.id).populate('createdBy', 'name');
-        if (!meeting) return res.status(404).json({ success: false, error: 'Meeting not found' });
-
-        res.status(200).json({ success: true, data: meeting });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
-};
-
-// @desc    Get all meetings across user's projects
-// @route   GET /api/meetings/my
-// @access  Private
-exports.getMyMeetings = async (req, res) => {
-    try {
-        // Find all projects the user is part of
-        const projects = await Project.find({
-            $or: [
-                { 'team.user': req.user.id },
-                { createdBy: req.user.id }
-            ]
-        }).select('_id');
-
-        const projectIds = projects.map(p => p._id);
-
-        const meetings = await Meeting.find({
-            project: { $in: projectIds },
-            status: { $in: ['scheduled', 'rescheduled'] }
-        })
-            .populate('createdBy', 'name')
-            .sort({ scheduledAt: 1 });
-
-        res.status(200).json({ success: true, count: meetings.length, data: meetings });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
-};
-
-// @desc    Create meeting
-// @route   POST /api/meetings
-// @access  Private/Admin/SubAdmin
-exports.createMeeting = async (req, res) => {
-    try {
-        const { project, title, type, meetingLink, scheduledAt, duration, recurring, attendees, agenda, stage } = req.body;
-
-        const projectDoc = await Project.findById(project);
-        if (!projectDoc) return res.status(404).json({ success: false, error: 'Project not found' });
-
-        const meeting = await Meeting.create({
-            project,
-            projectName: projectDoc.name,
-            title,
-            type: type || 'google-meet',
-            meetingLink: meetingLink || '',
-            scheduledAt,
-            duration: duration || 30,
-            recurring: recurring || { enabled: false },
-            attendees: attendees || [],
-            agenda: agenda || '',
-            stage: stage || '',
-            createdBy: req.user.id,
-            createdByName: req.user.name
+    if (data.attendees !== undefined) {
+        if (!Array.isArray(data.attendees) || data.attendees.length > 50) fail(400, 'A meeting can have up to 50 attendees');
+        data.attendees = data.attendees.map(attendee => {
+            if (attendee.email && !/^[^\s@<>\r\n,;]+@[^\s@<>\r\n,;]+\.[^\s@<>\r\n,;]+$/.test(attendee.email)) fail(400, 'An attendee email address is invalid');
+            return pick(attendee, ['name', 'email', 'role']);
         });
-
-        await Activity.create({
-            project,
-            user: req.user.id,
-            userName: req.user.name,
-            action: `scheduled meeting: "${title}"`,
-            icon: '📅',
-            type: 'general'
-        });
-
-        // ── Send meeting invite email to all attendees with an email ────
-        if (meeting.attendees && meeting.attendees.length > 0) {
-            const emailTargets = meeting.attendees.filter(a => a.email && a.email.trim());
-            if (emailTargets.length > 0) {
-                const meetingObj = meeting.toObject ? meeting.toObject() : meeting;
-                Promise.allSettled(
-                    emailTargets.map(a =>
-                        sendMeetingScheduledEmail(a.email, a.name || 'Attendee', meetingObj, false)
-                            .catch(e => console.error(`Email error (meeting) to ${a.email}:`, e.message))
-                    )
-                );
-            }
-        }
-        // Also send to client if project has clientEmail but not in attendees list
-        try {
-            const proj = await Project.findById(project).select('clientAccess');
-            if (proj?.clientAccess?.clientEmail) {
-                const alreadyIncluded = (meeting.attendees || []).some(
-                    a => a.email?.toLowerCase() === proj.clientAccess.clientEmail.toLowerCase()
-                );
-                if (!alreadyIncluded) {
-                    const meetingObj = meeting.toObject ? meeting.toObject() : meeting;
-                    sendMeetingScheduledEmail(
-                        proj.clientAccess.clientEmail,
-                        proj.clientAccess.clientName || 'Client',
-                        meetingObj,
-                        false
-                    ).catch(e => console.error('Email error (meeting→client):', e.message));
-                }
-            }
-        } catch (emailErr) {
-            console.error('Meeting email lookup error:', emailErr.message);
-        }
-        // ────────────────────────────────────────────────────────────────
-
-        res.status(201).json({ success: true, data: meeting });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
     }
+    if (data.recurring?.enabled) fail(400, 'Create individual meetings until recurring scheduling is available');
+    return data;
 };
 
-// @desc    Update meeting
-// @route   PUT /api/meetings/:id
-// @access  Private/Admin/SubAdmin
-exports.updateMeeting = async (req, res) => {
-    try {
-        let meeting = await Meeting.findById(req.params.id);
-        if (!meeting) return res.status(404).json({ success: false, error: 'Meeting not found' });
-
-        meeting = await Meeting.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
-
-        res.status(200).json({ success: true, data: meeting });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
+const notifyAttendees = async (meeting, removedAttendees = []) => {
+    const data = meeting.toObject();
+    const recipients = new Map();
+    for (const attendee of meeting.attendees || []) {
+        if (attendee.email?.trim()) recipients.set(attendee.email.trim().toLowerCase(), attendee);
     }
+    const results = await Promise.allSettled([
+        ...[...recipients.values()].map(attendee => sendMeetingScheduledEmail(attendee.email.trim(), attendee.name || 'Attendee',
+            { ...data, recipientRole: attendee.role }, !!meeting.wasUpdated)),
+        ...removedAttendees.filter(attendee => attendee.email && !recipients.has(attendee.email.trim().toLowerCase()))
+            .map(attendee => sendMeetingScheduledEmail(attendee.email.trim(), attendee.name || 'Attendee',
+                { ...data, status: 'cancelled', recipientRole: attendee.role }, true))
+    ]);
+    return {
+        queued: results.filter(result => result.status === 'fulfilled' && result.value.queued).length,
+        alreadySent: results.filter(result => result.status === 'fulfilled' && result.value.status === 'sent').length,
+        failed: results.filter(result => result.status === 'rejected').length
+    };
 };
 
-// @desc    Delete meeting
-// @route   DELETE /api/meetings/:id
-// @access  Private/Admin
-exports.deleteMeeting = async (req, res) => {
-    try {
-        const meeting = await Meeting.findById(req.params.id);
-        if (!meeting) return res.status(404).json({ success: false, error: 'Meeting not found' });
+exports.getMeetings = handle(async (req, res) => {
+    const query = { project: req.params.projectId };
+    if (req.user.role === 'client') query['attendees.email'] = req.user.email;
+    if (req.query.status) query.status = req.query.status;
+    const meetings = await Meeting.find(query).populate('createdBy', 'name').sort({ scheduledAt: -1 }).limit(200);
+    res.json({ success: true, count: meetings.length, data: meetings.map(meeting => meetingView(meeting, req.user)) });
+});
 
-        await meeting.deleteOne();
-        res.status(200).json({ success: true, data: {} });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
-};
+exports.getUpcomingMeetings = handle(async (req, res) => {
+    const meetings = await Meeting.find({
+        project: req.params.projectId, status: { $in: ['scheduled', 'rescheduled'] }, scheduledAt: { $gte: new Date() },
+        ...(req.user.role === 'client' ? { 'attendees.email': req.user.email } : {})
+    }).sort({ scheduledAt: 1 }).limit(5);
+    res.json({ success: true, count: meetings.length, data: meetings.map(meeting => meetingView(meeting, req.user)) });
+});
+
+exports.getMeeting = handle(async (req, res) => {
+    res.json({ success: true, data: meetingView(req.resource, req.user) });
+});
+
+exports.getMyMeetings = handle(async (req, res) => {
+    const projectIds = await Project.distinct('_id', { $and: [projectScope(req.user), { isActive: { $ne: false } }] });
+    const meetings = await Meeting.find({
+        project: { $in: projectIds }, status: { $in: ['scheduled', 'rescheduled'] },
+        scheduledAt: { $gte: new Date(Date.now() - 86400000) },
+        ...(req.user.role === 'client' ? { 'attendees.email': req.user.email } : {})
+    }).populate('createdBy', 'name').sort({ scheduledAt: 1 }).limit(100);
+    res.json({ success: true, count: meetings.length, data: meetings.map(meeting => meetingView(meeting, req.user)) });
+});
+
+const editableFields = ['title', 'type', 'meetingLink', 'scheduledAt', 'duration', 'recurring', 'attendees', 'agenda', 'stage', 'notes', 'status'];
+
+exports.createMeeting = handle(async (req, res) => {
+    const data = validateMeeting(pick(req.body, editableFields.filter(field => field !== 'status')));
+    const meeting = await Meeting.create({ ...data, project: req.project._id, projectName: req.project.name,
+        createdBy: req.user.id, createdByName: req.user.name });
+    await Activity.create({ project: req.project._id, user: req.user.id, userName: req.user.name,
+        action: 'scheduled meeting: ' + meeting.title, type: 'general' });
+    const notifications = await notifyAttendees(meeting);
+    res.status(201).json({ success: true, data: meeting, notifications });
+});
+
+exports.updateMeeting = handle(async (req, res) => {
+    const unsupported = Object.keys(req.body).filter(field => !editableFields.includes(field));
+    if (unsupported.length) fail(400, 'Unsupported meeting fields: ' + unsupported.join(', '));
+    const data = validateMeeting(pick(req.body, editableFields));
+    const meeting = req.resource;
+    const previousAttendees = meeting.attendees.map(attendee => attendee.toObject());
+    Object.assign(meeting, data);
+    meeting.calendarSequence = Number(meeting.calendarSequence || 0) + 1;
+    await meeting.save();
+    meeting.wasUpdated = true;
+    await Activity.create({ project: meeting.project, user: req.user.id, userName: req.user.name,
+        action: 'updated meeting: ' + meeting.title, type: 'general' });
+    const notifications = await notifyAttendees(meeting, previousAttendees);
+    res.json({ success: true, data: meeting, notifications });
+});
+
+exports.deleteMeeting = handle(async (req, res) => {
+    const meeting = req.resource;
+    meeting.status = 'cancelled';
+    meeting.calendarSequence = Number(meeting.calendarSequence || 0) + 1;
+    await meeting.save();
+    const notifications = await notifyAttendees(meeting);
+    await Activity.create({ project: meeting.project, user: req.user.id, userName: req.user.name,
+        action: 'cancelled meeting: ' + meeting.title, type: 'general' });
+    res.json({ success: true, data: meeting, notifications });
+});

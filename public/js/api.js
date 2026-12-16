@@ -497,16 +497,12 @@ const api = {
     getMyTasks: async () => {
         try {
             const token = localStorage.getItem('token');
-            console.log('getMyTasks - Token from storage:', token);
-            console.log('getMyTasks - Headers being sent:', api.getHeaders());
             
             const res = await fetch(`${API_BASE_URL}/tasks/my`, {
                 headers: api.getHeaders()
             });
             
-            console.log('getMyTasks - Response status:', res.status);
             const data = await res.json();
-            console.log('getMyTasks - Response data:', data);
             return data;
         } catch (error) {
             console.error('getMyTasks - Error:', error);

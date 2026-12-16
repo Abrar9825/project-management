@@ -31,6 +31,8 @@ const MeetingSchema = new mongoose.Schema({
     },
     duration: {
         type: Number, // in minutes
+        min: 5,
+        max: 1440,
         default: 30
     },
     recurring: {
@@ -70,12 +72,14 @@ const MeetingSchema = new mongoose.Schema({
         ref: 'User'
     },
     createdByName: String,
+    calendarSequence: { type: Number, default: 0, min: 0 },
     createdAt: {
         type: Date,
         default: Date.now
     }
 }, {
     timestamps: true,
+    optimisticConcurrency: true,
     toJSON: { virtuals: true },
     toObject: { virtuals: true }
 });

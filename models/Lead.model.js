@@ -20,7 +20,7 @@ const LeadSchema = new mongoose.Schema({
         type: String,
         required: [true, 'Please add email'],
         match: [
-            /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/,
+            /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
             'Please add a valid email'
         ]
     },
@@ -147,5 +147,6 @@ LeadSchema.index({ company: 'text', email: 'text' });
 LeadSchema.index({ status: 1 });
 LeadSchema.index({ createdAt: -1 });
 LeadSchema.index({ convertedToProjectId: 1 });
+LeadSchema.index({ createdBy: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Lead', LeadSchema);

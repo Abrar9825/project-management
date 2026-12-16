@@ -70,7 +70,7 @@ const StageSchema = new mongoose.Schema({
     // ===== NEW: Client Visibility Toggle =====
     clientVisible: {
         type: Boolean,
-        default: true
+        default: false
     },
 
     // ===== NEW: Linked Payment Milestone =====
@@ -203,23 +203,36 @@ const ProjectSchema = new mongoose.Schema({
     stages: [StageSchema],
     totalAmount: {
         type: Number,
-        default: 0
+        default: 0,
+        min: 0
     },
+    financialVersion: { type: Number, default: 0 },
     advancePercent: {
         type: Number,
-        default: 25
+        default: 25,
+        min: 0,
+        max: 100
     },
     milestones: {
         type: Number,
-        default: 3
+        default: 3,
+        min: 1,
+        max: 12,
+        validate: Number.isInteger
     },
     advanceDueDate: {
         type: Number,
+        min: 0,
+        max: 365,
+        validate: Number.isInteger,
         default: 1,
         description: 'Days for advance payment due date'
     },
     milestoneDueDate: {
         type: Number,
+        min: 0,
+        max: 365,
+        validate: Number.isInteger,
         default: 15,
         description: 'Days grace period after each milestone for payment'
     },
@@ -258,6 +271,7 @@ const ProjectSchema = new mongoose.Schema({
     // ===== NEW: Client Panel Data =====
     clientAccess: {
         enabled: { type: Boolean, default: false },
+        users: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
         clientName: String,
         clientEmail: String,
         clientPhone: String,
@@ -266,6 +280,7 @@ const ProjectSchema = new mongoose.Schema({
     },
 
     // ===== NEW: Document Links =====
+    sourceLead: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead' },
     documents: [{
         type: { type: String, enum: ['requirement', 'quotation', 'agreement', 'design-brief', 'handover', 'contract', 'welcome-doc', 'payment-plan', 'fulfillment-plan', 'tracking-sheet', 'monthly-report', 'maintenance-agreement', 'client-access-sheet', 'feedback-request', 'stage-summary'] },
         title: String,
@@ -303,6 +318,7 @@ const ProjectSchema = new mongoose.Schema({
     },
     milestonesData: [{
         title: String,
+        percentage: { type: Number, min: 0, max: 100 },
         description: String,
         dueDate: Date,
         linkedStage: String,
@@ -352,6 +368,7 @@ const ProjectSchema = new mongoose.Schema({
     }
 }, {
     timestamps: true,
+    optimisticConcurrency: true,
     toJSON: { virtuals: true },
     toObject: { virtuals: true }
 });
@@ -369,14 +386,16 @@ ProjectSchema.methods.calculateProgress = function() {
 };
 
 // Pre-save hook to update progress
-ProjectSchema.pre('save', function(next) {
+ProjectSchema.pre('save', function() {
     this.progress = this.calculateProgress();
-    next();
 });
 
 // Index for better query performance
 ProjectSchema.index({ name: 'text', client: 'text' });
 ProjectSchema.index({ status: 1, priority: 1 });
 ProjectSchema.index({ createdAt: -1 });
+ProjectSchema.index({ 'team.user': 1, createdAt: -1 });
+ProjectSchema.index({ 'clientAccess.users': 1 });
+ProjectSchema.index({ sourceLead: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model('Project', ProjectSchema);

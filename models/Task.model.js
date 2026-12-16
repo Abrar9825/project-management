@@ -22,7 +22,7 @@ const TaskSchema = new mongoose.Schema({
     },
     role: {
         type: String,
-        enum: ['Frontend Dev', 'Backend Dev', 'Designer', 'QA', 'DevOps', 'Project Manager'],
+        enum: ['Frontend Dev', 'Backend Dev', 'Designer', 'QA Engineer', 'QA', 'DevOps', 'Project Manager'],
         required: true
     },
     assignee: {
@@ -34,17 +34,26 @@ const TaskSchema = new mongoose.Schema({
     },
     deadline: {
         type: Date,
-        required: [true, 'Please add a deadline']
+        default: null
     },
     status: {
         type: String,
-        enum: ['pending', 'in-progress', 'completed', 'blocked'],
+        enum: ['pending', 'in-progress', 'review', 'completed', 'blocked'],
         default: 'pending'
     },
     priority: {
         type: String,
         enum: ['low', 'medium', 'high', 'critical'],
         default: 'medium'
+    },
+    type: {
+        type: String,
+        enum: ['task', 'bug', 'story'],
+        default: 'task'
+    },
+    isActive: {
+        type: Boolean,
+        default: true
     },
     stageName: {
         type: String
@@ -54,6 +63,11 @@ const TaskSchema = new mongoose.Schema({
     },
     completedAt: {
         type: Date
+    },
+    timeSpent: {
+        type: Number,
+        default: 0,
+        min: 0
     },
     gradient: {
         type: String,

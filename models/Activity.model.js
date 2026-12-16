@@ -17,7 +17,7 @@ const ActivitySchema = new mongoose.Schema({
     action: {
         type: String,
         required: [true, 'Please add an action description'],
-        maxlength: [200, 'Action cannot be more than 200 characters']
+        maxlength: [2000, 'Action cannot be more than 2000 characters']
     },
     icon: {
         type: String,

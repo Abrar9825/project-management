@@ -2,6 +2,7 @@ const express = require('express');
 const { body } = require('express-validator');
 const path = require('path');
 const multer = require('multer');
+const { randomUUID } = require('crypto');
 const router = express.Router();
 
 // Multer setup for asset uploads
@@ -10,12 +11,26 @@ const storage = multer.diskStorage({
         cb(null, path.join(__dirname, '..', 'public', 'uploads'));
     },
     filename: function (req, file, cb) {
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        const ext = path.extname(file.originalname);
+        const uniqueSuffix = randomUUID();
+        const ext = path.extname(file.originalname).toLowerCase();
         cb(null, 'asset-' + uniqueSuffix + ext);
     }
 });
-const upload = multer({ storage: storage, limits: { fileSize: 50 * 1024 * 1024 } }); // 50MB limit
+const upload = multer({
+    storage,
+    limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 10 },
+    fileFilter: (req, file, done) => {
+        const mimeByExtension = {
+            '.pdf': ['application/pdf'], '.png': ['image/png'], '.jpg': ['image/jpeg'], '.jpeg': ['image/jpeg'],
+            '.webp': ['image/webp'], '.txt': ['text/plain'], '.doc': ['application/msword'],
+            '.docx': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document']
+        };
+        if (mimeByExtension[path.extname(file.originalname).toLowerCase()]?.includes(file.mimetype)) return done(null, true);
+        const error = new Error('Upload a PDF, image, text or Word document');
+        error.statusCode = 400;
+        done(error);
+    }
+});
 
 const {
     getProjects,
@@ -52,6 +67,8 @@ const {
 
 const { protect, adminOnly, adminSubadminOnly } = require('../middleware/auth.middleware');
 const { handleValidation } = require('../middleware/validation.middleware');
+const { projectParam, manageProject, internalOnly } = require('../middleware/projectAccess.middleware');
+const { canManageProject } = require('../services/accessPolicy');
 
 // Validation rules
 const createProjectValidation = [
@@ -61,44 +78,40 @@ const createProjectValidation = [
     body('priority').isIn(['low', 'medium', 'high', 'critical']).withMessage('Invalid priority')
 ];
 
-// Apply protect middleware to all routes
-// Removed for client portal access
-// router.use(protect);
-
-// Middleware to protect specific routes
-const protectedRoutes = (req, res, next) => protect(req, res, next);
+router.use(protect);
+router.param('id', projectParam);
 
 // Project routes
 router.route('/')
-    .get(protect, getProjects)
-    .post(protect, adminOnly, createProjectValidation, handleValidation, createProject);
+    .get(getProjects)
+    .post(adminSubadminOnly, createProjectValidation, handleValidation, createProject);
 
-router.get('/stats', protect, adminOnly, getProjectStats);
+router.get('/stats', adminOnly, getProjectStats);
 
 router.route('/:id')
-    .get(protect, getProject)
-    .put(protect, adminOnly, updateProject)
-    .delete(protect, adminOnly, deleteProject);
+    .get(getProject)
+    .put(adminSubadminOnly, manageProject, updateProject)
+    .delete(adminOnly, deleteProject);
 
 // Stage routes
-router.put('/:id/stages/:stageId', protect, adminSubadminOnly, updateStage);
-router.put('/:id/stages/:stageId/items/:itemId', protect, adminSubadminOnly, updateStageItem);
+router.put('/:id/stages/:stageId', adminSubadminOnly, manageProject, updateStage);
+router.put('/:id/stages/:stageId/items/:itemId', adminSubadminOnly, manageProject, updateStageItem);
 
 // Activity routes
 router.route('/:id/activities')
-    .get(protect, getActivities)
-    .post(protect, addActivity);
+    .get(internalOnly, getActivities)
+    .post(internalOnly, addActivity);
 
 // Remark routes
 router.route('/:id/remarks')
-    .get(protect, getRemarks)
-    .post(protect, body('text').trim().notEmpty().withMessage('Remark text is required'), handleValidation, addRemark);
+    .get(internalOnly, getRemarks)
+    .post(internalOnly, body('text').trim().notEmpty().withMessage('Remark text is required'), handleValidation, addRemark);
 
 // ===== NEW: Blocker Engine =====
-router.get('/:id/blockers', protect, computeBlockers);
+router.get('/:id/blockers', internalOnly, computeBlockers);
 
 // ===== NEW: Project Health =====
-router.get('/:id/health', protect, getProjectHealth);
+router.get('/:id/health', internalOnly, getProjectHealth);
 
 // ===== NEW: Client View =====
 router.get('/:id/client-view', getClientView);
@@ -107,27 +120,37 @@ router.get('/:id/client-view', getClientView);
 router.get('/:id/client-overview', getClientOverview);
 
 // ===== NEW: Save Description Summary =====
-router.put('/:id/save-summary', protect, saveDescriptionSummary);
+router.put('/:id/save-summary', adminSubadminOnly, manageProject, saveDescriptionSummary);
 
 // ===== NEW: Approval Workflow =====
-router.put('/:id/stages/:stageId/submit-approval', protect, adminSubadminOnly, submitStageForApproval);
-router.put('/:id/stages/:stageId/subadmin-review', protect, adminSubadminOnly, subadminReviewStage);
-router.put('/:id/stages/:stageId/admin-approve', protect, adminOnly, adminApproveStage);
+router.put('/:id/stages/:stageId/submit-approval', adminSubadminOnly, manageProject, submitStageForApproval);
+router.put('/:id/stages/:stageId/subadmin-review', adminSubadminOnly, manageProject, subadminReviewStage);
+router.put('/:id/stages/:stageId/admin-approve', adminOnly, adminApproveStage);
 
 // ===== NEW: Stage Visibility & Payment Linking =====
-router.put('/:id/stages/:stageId/visibility', protect, adminOnly, toggleStageVisibility);
-router.put('/:id/stages/:stageId/link-payment', protect, adminOnly, linkPaymentToStage);
-router.put('/:id/stages/:stageId/holder', protect, adminSubadminOnly, updateStageHolder);
+router.put('/:id/stages/:stageId/visibility', adminOnly, toggleStageVisibility);
+router.put('/:id/stages/:stageId/link-payment', adminOnly, linkPaymentToStage);
+router.put('/:id/stages/:stageId/holder', adminSubadminOnly, manageProject, updateStageHolder);
 
 // ===== NEW: Asset Requests =====
-router.post('/:id/stages/:stageId/asset-requests', protect, adminSubadminOnly, addAssetRequest);
-router.put('/:id/stages/:stageId/asset-requests/:assetId', upload.single('file'), updateAssetRequest);
-router.delete('/:id/stages/:stageId/asset-requests/:assetId', protect, adminSubadminOnly, deleteAssetRequest);
+router.post('/:id/stages/:stageId/asset-requests', adminSubadminOnly, manageProject, addAssetRequest);
+router.put('/:id/stages/:stageId/asset-requests/:assetId', (req, res, next) => {
+    const stage = req.project.stages.id(req.params.stageId);
+    const asset = stage?.assetRequests.id(req.params.assetId);
+    if (!asset) return res.status(404).json({ success: false, error: 'Asset request not found' });
+    if (stage.approved) return res.status(409).json({ success: false, error: 'Approved stage assets cannot be changed' });
+    if (req.project.isActive === false) return res.status(409).json({ success: false, error: 'This project is archived' });
+    if (!canManageProject(req.user, req.project) && !(req.user.role === 'client' && stage.clientVisible)) {
+        return res.status(403).json({ success: false, error: 'Only the project manager or client can submit this asset' });
+    }
+    next();
+}, upload.single('file'), updateAssetRequest);
+router.delete('/:id/stages/:stageId/asset-requests/:assetId', adminSubadminOnly, manageProject, deleteAssetRequest);
 
 // ===== NEW: Stage PDF Data =====
-router.get('/:id/stages/:stageId/pdf-data', getClientView, getStagePdfData);
+router.get('/:id/stages/:stageId/pdf-data', internalOnly, getStagePdfData);
 
 // ===== NEW: Maintenance Mode =====
-router.put('/:id/maintenance', protect, adminOnly, enterMaintenanceMode);
+router.put('/:id/maintenance', adminOnly, enterMaintenanceMode);
 
 module.exports = router;

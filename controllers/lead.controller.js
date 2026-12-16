@@ -5,6 +5,7 @@ const { Activity } = require('../models/Activity.model');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const { randomUUID } = require('crypto');
 
 // ======================== MULTER CONFIGURATION ========================
 
@@ -20,7 +21,7 @@ const storage = multer.diskStorage({
     },
     filename: (req, file, cb) => {
         const leadId = req.params.id || 'new';
-        const timestamp = Date.now();
+        const timestamp = randomUUID();
         const ext = path.extname(file.originalname);
         cb(null, `${leadId}_${timestamp}${ext}`);
     }
@@ -35,7 +36,7 @@ const fileFilter = (req, file, cb) => {
     
     const ext = path.extname(file.originalname).toLowerCase();
     
-    if (allowedMimes.includes(file.mimetype) || allowedExts.includes(ext)) {
+    if (allowedMimes.includes(file.mimetype) && allowedExts.includes(ext)) {
         cb(null, true);
     } else {
         cb(new Error('Only DOC, DOCX, PDF, and TXT files are allowed'), false);
@@ -461,112 +462,59 @@ exports.deleteDocument = async (req, res) => {
 // @desc    Convert lead to project
 // @route   POST /api/leads/:id/convert-to-project
 // @access  Private/Admin/SubAdmin
-exports.convertToProject = async (req, res) => {
+exports.convertToProject = async (req, res, next) => {
+    const session = await require('mongoose').startSession();
+    let project;
+    let lead;
+    let created = false;
     try {
-        const lead = await Lead.findById(req.params.id);
-
-        if (!lead) {
-            return res.status(404).json({
-                success: false,
-                error: 'Lead not found'
-            });
-        }
-
-        if (!canAccessLead(req.user, lead)) {
-            return res.status(403).json({
-                success: false,
-                error: 'Not authorized to convert this lead'
-            });
-        }
-
-        const { projectName, team, totalAmount, advancePercent, priority, dueDate } = req.body;
-
-        if (!projectName) {
-            return res.status(400).json({
-                success: false,
-                error: 'projectName is required'
-            });
-        }
-
-        // Default stages template (from project controller)
-        const defaultStages = [
-            { name: 'Requirement', status: 'pending', type: 'checklist', icon: '📋', order: 1, gradient: 'stage-gradient-1', items: [
-                { text: 'Gather client requirements', done: false },
-                { text: 'Create requirement document', done: false },
-                { text: 'Get client approval', done: false },
-                { text: 'Define technical specifications', done: false }
-            ]},
-            { name: 'Design', status: 'pending', type: 'checklist', icon: '🎨', order: 2, gradient: 'stage-gradient-2', items: [
-                { text: 'Create wireframes', done: false },
-                { text: 'Design UI mockups', done: false },
-                { text: 'Create design system', done: false },
-                { text: 'Get design approval', done: false }
-            ]},
-            { name: 'Frontend', status: 'pending', type: 'development', icon: '💻', order: 3, gradient: 'stage-gradient-3' },
-            { name: 'Backend', status: 'pending', type: 'development', icon: '⚙️', order: 4, gradient: 'stage-gradient-4' },
-            { name: 'QA Testing', status: 'pending', type: 'checklist', icon: '🔍', order: 5, gradient: 'stage-gradient-5', items: [
-                { text: 'Create test cases', done: false },
-                { text: 'Functional testing', done: false },
-                { text: 'Performance testing', done: false },
-                { text: 'Security testing', done: false },
-                { text: 'UAT with client', done: false }
-            ]},
-            { name: 'Hosting & Deployment', status: 'pending', type: 'hosting', icon: '☁️', order: 6, gradient: 'stage-gradient-6' },
-            { name: 'Delivery', status: 'pending', type: 'delivery', icon: '🚀', order: 7, gradient: 'stage-gradient-7', deliveries: [
-                { name: 'Beta Release', approved: false },
-                { name: 'Final Release', approved: false },
-                { name: 'Production Deploy', approved: false }
-            ]}
-        ];
-
-        // Create project from lead
-        const project = await Project.create({
-            name: projectName,
-            client: `${lead.firstName} ${lead.lastName}`.trim(),
-            type: lead.projectType,
-            priority: priority || 'medium',
-            startDate: new Date(),
-            dueDate: dueDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
-            description: lead.description,
-            totalAmount: totalAmount || lead.budget || 0,
-            advancePercent: advancePercent || 50,
-            team: team || [],
-            stages: defaultStages,
-            createdBy: req.user.id,
-            clientAccess: {
-                enabled: true,
-                clientName: `${lead.firstName} ${lead.lastName}`.trim(),
-                clientEmail: lead.email
+        await session.withTransaction(async () => {
+            lead = await Lead.findById(req.params.id).session(session);
+            if (!lead) return require('../services/accessPolicy').fail(404, 'Lead not found');
+            if (!canAccessLead(req.user, lead)) return require('../services/accessPolicy').fail(403, 'You do not have access to this lead');
+            if (lead.convertedToProjectId) {
+                project = await Project.findById(lead.convertedToProjectId).session(session);
+                if (!project) return require('../services/accessPolicy').fail(409, 'The linked project needs administrator reconciliation');
+                return;
             }
-        });
-
-        // Mark lead as converted
-        lead.convertedToProjectId = project._id;
-        lead.convertedDate = new Date();
-        lead.status = 'converted';
-        await lead.save();
-
-        // Log activity
-        await Activity.create({
-            user: req.user.id,
-            userName: req.user.name,
-            action: `converted lead "${lead.company}" to project "${projectName}"`,
-            icon: '🎯',
-            type: 'lead'
-        });
-
-        res.status(201).json({
-            success: true,
-            message: 'Lead converted to project successfully',
-            data: {
-                lead,
-                project
+            const { projectName, team, totalAmount, priority, dueDate } = req.body;
+            const { fail, getId } = require('../services/accessPolicy');
+            if (!projectName || !String(projectName).trim()) fail(400, 'Project name is required');
+            if (req.user.role !== 'admin' && ['advancePercent', 'milestones', 'paymentTerms', 'paymentMedium'].some(field => req.body[field] !== undefined)) {
+                fail(403, 'Only an admin can configure payment schedules');
             }
+            const requestedTeam = Array.isArray(team) ? [...team] : [];
+            const owner = await User.findById(lead.createdBy).session(session);
+            if (owner?.isActive && ['admin', 'subadmin'].includes(owner.role) &&
+                !requestedTeam.some(member => member.role === 'Project Manager' && getId(member.user) === getId(owner))) {
+                requestedTeam.push({ user: owner._id, role: 'Project Manager' });
+            }
+            const safeTeam = await require('../services/teamService').normalizeTeam(requestedTeam, req.user);
+            const clientUser = await User.findOne({ email: lead.email.toLowerCase(), role: 'client', isActive: true }).session(session);
+            [project] = await Project.create([{
+                name: String(projectName).trim(), client: [lead.firstName, lead.lastName].filter(Boolean).join(' '),
+                type: lead.projectType, priority: priority || 'medium', startDate: new Date(),
+                dueDate: dueDate || new Date(Date.now() + 30 * 86400000), description: lead.description,
+                totalAmount: totalAmount ?? lead.budget ?? 0, team: safeTeam, stages: require('../services/projectDefaults'),
+                createdBy: lead.createdBy, sourceLead: lead._id,
+                clientAccess: { enabled: !!clientUser, users: clientUser ? [clientUser._id] : [],
+                    clientName: [lead.firstName, lead.lastName].filter(Boolean).join(' '), clientEmail: lead.email }
+            }], { session });
+            lead.convertedToProjectId = project._id;
+            lead.convertedDate = new Date();
+            lead.status = 'converted';
+            await lead.save({ session });
+            await Activity.create([{
+                project: project._id, user: req.user.id, userName: req.user.name,
+                action: 'converted lead "' + lead.company + '" to project "' + project.name + '"', type: 'lead'
+            }], { session });
+            created = true;
         });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
+        res.status(created ? 201 : 200).json({ success: true, message: created ? 'Lead converted to project' : 'Lead is already converted',
+            data: { lead, project: require('../services/accessPolicy').serializeProject(project, req.user) } });
+    } catch (error) {
+        next(error);
+    } finally {
+        await session.endSession();
     }
 };

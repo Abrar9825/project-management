@@ -4,16 +4,12 @@ const connectDB = async () => {
     try {
         const mongoURI = process.env.MONGODB_URI || 'mongodb://localhost:27017/projectcontrol';
         
-        await mongoose.connect(mongoURI, {
-            useNewUrlParser: true,
-            useUnifiedTopology: true,
-        });
+        await mongoose.connect(mongoURI, { serverSelectionTimeoutMS: 10000 });
         
-        console.log('✓ MongoDB connected:', mongoURI);
+        console.log('MongoDB connected');
         return mongoose.connection;
     } catch (err) {
-        console.error('✗ MongoDB connection error:', err.message);
-        process.exit(1);
+        throw new Error('MongoDB connection failed', { cause: err });
     }
 };
 

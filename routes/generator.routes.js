@@ -14,11 +14,16 @@ const {
 } = require('../controllers/generator.controller');
 
 const { protect, adminOnly, adminSubadminOnly } = require('../middleware/auth.middleware');
+const Document = require('../models/Document.model');
+const { projectParam, manageProject, resourceParam } = require('../middleware/projectAccess.middleware');
+const { checkDocument, checkDocumentType } = require('../services/documentPolicy');
 
 router.use(protect);
+router.param('projectId', projectParam);
+router.param('docId', resourceParam(Document, { check: checkDocument }));
 
 // Summarize description
-router.post('/summarize', summarizeDescription);
+router.post('/summarize', adminSubadminOnly, summarizeDescription);
 
 // Document Center - All documents for a project
 router.get('/:projectId/documents', getDocumentCenter);
@@ -27,19 +32,19 @@ router.get('/:projectId/documents', getDocumentCenter);
 router.get('/:projectId/client-documents', getClientDocuments);
 
 // Monthly reports
-router.get('/:projectId/monthly-reports', getMonthlyReports);
-router.post('/:projectId/monthly-report', adminSubadminOnly, generateMonthlyReportRecord);
+router.get('/:projectId/monthly-reports', adminOnly, getMonthlyReports);
+router.post('/:projectId/monthly-report', adminOnly, manageProject, generateMonthlyReportRecord);
 
 // Generate specific document type
-router.post('/:projectId/generate/:docType', adminSubadminOnly, generateDocument);
+router.post('/:projectId/generate/:docType', adminOnly, manageProject, generateDocument);
 
 // Generate ALL documents
-router.post('/:projectId/generate-all', adminOnly, generateAll);
+router.post('/:projectId/generate-all', adminOnly, manageProject, generateAll);
 
 // Regenerate a document type
-router.post('/:projectId/regenerate/:docType', adminSubadminOnly, regenerateDocument);
+router.post('/:projectId/regenerate/:docType', adminOnly, manageProject, regenerateDocument);
 
 // Send document to client
-router.put('/documents/:docId/send-to-client', adminSubadminOnly, sendToClient);
+router.put('/documents/:docId/send-to-client', adminOnly, sendToClient);
 
 module.exports = router;
