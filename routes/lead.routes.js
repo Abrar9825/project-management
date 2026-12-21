@@ -8,9 +8,14 @@ const {
     updateLead,
     deleteLead,
     uploadDocument,
+    updateDocument,
+    previewDocument,
+    previewDocumentText,
+    downloadDocument,
     deleteDocument,
     convertToProject,
-    uploadMiddleware
+    uploadMiddleware,
+    uploadSingleMiddleware
 } = require('../controllers/lead.controller');
 
 // Protect all routes
@@ -50,6 +55,26 @@ router.delete('/:id', deleteLead);
 // @desc    Upload document(s) to lead
 // @access  Private
 router.post('/:id/upload', uploadMiddleware, uploadDocument);
+
+// @route   GET /api/leads/:id/documents/:docId/preview
+// @desc    Preview lead document inline
+// @access  Private/Admin/SubAdmin
+router.get('/:id/documents/:docId/preview', previewDocument);
+
+// @route   GET /api/leads/:id/documents/:docId/preview-text
+// @desc    Extract text preview for TXT, DOC, and DOCX lead documents
+// @access  Private/Admin/SubAdmin
+router.get('/:id/documents/:docId/preview-text', previewDocumentText);
+
+// @route   GET /api/leads/:id/documents/:docId/download
+// @desc    Download lead document
+// @access  Private/Admin/SubAdmin
+router.get('/:id/documents/:docId/download', downloadDocument);
+
+// @route   PUT /api/leads/:id/documents/:docId
+// @desc    Rename or replace document on lead
+// @access  Private/Admin/SubAdmin
+router.put('/:id/documents/:docId', uploadSingleMiddleware, updateDocument);
 
 // @route   DELETE /api/leads/:id/documents/:docId
 // @desc    Delete document from lead

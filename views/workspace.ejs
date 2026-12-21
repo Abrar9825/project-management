@@ -15,7 +15,6 @@
         <aside class="sidebar" id="sidebar" aria-label="Main navigation">
             <a class="brand" href="/projects" aria-label="Kinnovance projects"><img src="/images/kinnovance.png" alt="" width="36" height="36"><strong>Kinnovance</strong></a>
             <button class="icon-button mobile-menu mobile-nav-close" data-action="toggle-navigation" aria-label="Close navigation">×</button>
-            <div class="workspace-label"><span class="workspace-mark" aria-hidden="true">K</span><div><strong>Project workspace</strong><small>Kinnovance</small></div></div>
             <nav id="main-navigation" class="main-navigation"></nav>
             <div class="sidebar-bottom"><a href="/profile" id="sidebar-profile" class="account-link">Your profile</a><button class="nav-link" data-action="logout">Sign out</button></div>
         </aside>
@@ -26,6 +25,29 @@
         </div>
     </div>
     <dialog id="app-dialog" class="app-dialog" aria-labelledby="dialog-title"><form id="dialog-form"><header class="dialog-header"><h2 id="dialog-title"></h2><button type="button" class="icon-button" aria-label="Close dialog" data-action="close-dialog">×</button></header><div id="dialog-body" class="dialog-body"></div><p id="dialog-error" class="form-error" role="alert" hidden></p><footer class="dialog-footer"><button type="button" class="button" data-action="close-dialog">Cancel</button><button type="submit" class="button primary" id="dialog-submit">Save changes</button></footer></form></dialog>
+    <dialog id="file-viewer-dialog" class="file-viewer" aria-labelledby="file-viewer-title">
+        <header class="file-viewer-bar">
+            <div class="file-viewer-meta">
+                <span id="file-viewer-badge" class="file-type-badge">FILE</span>
+                <div class="file-viewer-titles"><h2 id="file-viewer-title"></h2><small id="file-viewer-subtitle"></small></div>
+            </div>
+            <div class="file-viewer-controls">
+                <div id="file-viewer-zoom" class="file-viewer-zoom" hidden>
+                    <button type="button" class="viewer-btn" data-action="viewer-zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+                    <span id="file-viewer-zoom-label">100%</span>
+                    <button type="button" class="viewer-btn" data-action="viewer-zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+                </div>
+                <button type="button" class="viewer-btn" id="file-viewer-edit" data-action="viewer-edit" aria-label="Edit document" title="Edit">Edit</button>
+                <a class="viewer-btn viewer-btn-primary" id="file-viewer-download" href="#" download>Download</a>
+                <button type="button" class="viewer-btn viewer-close" data-action="close-file-viewer" aria-label="Close preview" title="Close">×</button>
+            </div>
+        </header>
+        <div class="file-viewer-body">
+            <button type="button" class="viewer-nav viewer-prev" id="file-viewer-prev" data-action="viewer-prev" aria-label="Previous document" hidden>‹</button>
+            <div id="file-viewer-stage" class="file-viewer-stage"></div>
+            <button type="button" class="viewer-nav viewer-next" id="file-viewer-next" data-action="viewer-next" aria-label="Next document" hidden>›</button>
+        </div>
+    </dialog>
     <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 </body>
 </html>

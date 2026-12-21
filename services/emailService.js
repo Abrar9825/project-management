@@ -51,7 +51,7 @@ const sendDocumentSharedEmail = (email, name, document) => notification(email, n
     }, document.project ? projectUrl(document.project) : publicOrigin() + '/documents', { linkText: 'View document' });
 
 const sendNotificationEmail = (email, name, data) => notification(email, name, data.title || 'Project notification',
-    data.message || '', data.details || {}, data.link || publicOrigin(), { subject: data.subject, linkText: data.linkText, expiresAt: data.expiresAt, session: data.session });
+    data.message || '', data.details || {}, data.link || publicOrigin(), { subject: data.subject, linkText: data.linkText, expiresAt: data.expiresAt, session: data.session, eventKey: data.eventKey });
 
 const sendProjectCreatedEmail = (email, name, project) => notification(email, name, 'Project created: ' + project.name,
     'Your project workspace is ready. Sign in with your project account to follow progress and collaborate.', {

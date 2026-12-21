@@ -153,35 +153,64 @@ exports.getMe = async (req, res) => {
 // @desc    Update user details
 // @route   PUT /api/auth/updatedetails
 // @access  Private
-exports.updateDetails = async (req, res) => {
+exports.updateDetails = async (req, res, next) => {
+    let session;
     try {
-        const fieldsToUpdate = {
-            name: req.body.name,
-            email: req.body.email,
-            phone: req.body.phone,
-            designation: req.body.designation,
-            skills: req.body.skills
-        };
-
-        // Remove undefined fields
-        Object.keys(fieldsToUpdate).forEach(key => 
-            fieldsToUpdate[key] === undefined && delete fieldsToUpdate[key]
-        );
-
-        const user = await User.findByIdAndUpdate(req.user.id, fieldsToUpdate, {
-            returnDocument: 'after',
-            runValidators: true
+        const allowed = ['name', 'email', 'phone', 'designation', 'skills'];
+        if (Object.keys(req.body).some(key => ![...allowed, 'currentPassword'].includes(key))) {
+            return res.status(400).json({ success: false, error: 'Unsupported profile field' });
+        }
+        let user;
+        session = await require('mongoose').startSession();
+        await session.withTransaction(async () => {
+            user = await User.findById(req.user.id).select('+password').session(session);
+            if (!user) throw Object.assign(new Error('Account not found'), { statusCode: 404 });
+            const oldName = user.name;
+            const oldEmail = user.email;
+            const oldPhone = user.phone;
+            const newEmail = req.body.email === undefined ? oldEmail : String(req.body.email).trim().toLowerCase();
+            if (user.role === 'client' && newEmail !== oldEmail &&
+                (!req.body.currentPassword || !(await user.matchPassword(req.body.currentPassword)))) {
+                throw Object.assign(new Error('Enter your current password to change your email'), { statusCode: 400 });
+            }
+            for (const key of allowed) if (req.body[key] !== undefined) {
+                user[key] = key === 'email' ? String(req.body[key]).trim().toLowerCase() : req.body[key];
+            }
+            await user.save({ session });
+            if (user.role === 'client' && (user.email !== oldEmail || user.name !== oldName || user.phone !== oldPhone)) {
+                const Project = require('../models/Project.model');
+                const Meeting = require('../models/Meeting.model');
+                const projectIds = await Project.distinct('_id', { 'clientAccess.users': user._id }).session(session);
+                if (user.email !== oldEmail) {
+                    await Project.updateMany({ _id: { $in: projectIds }, 'clientAccess.clientEmail': oldEmail },
+                        { $set: { 'clientAccess.clientEmail': user.email } }, { session });
+                }
+                if (user.name !== oldName) {
+                    await Project.updateMany({ _id: { $in: projectIds }, 'clientAccess.clientName': oldName },
+                        { $set: { 'clientAccess.clientName': user.name } }, { session });
+                }
+                if (user.phone !== oldPhone) {
+                    await Project.updateMany({ _id: { $in: projectIds }, 'clientAccess.clientPhone': oldPhone },
+                        { $set: { 'clientAccess.clientPhone': user.phone } }, { session });
+                }
+                const previousEmail = new RegExp('^' + oldEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i');
+                const attendeeChanges = {};
+                if (user.email !== oldEmail) attendeeChanges['attendees.$[person].email'] = user.email;
+                if (user.name !== oldName) attendeeChanges['attendees.$[person].name'] = user.name;
+                if (Object.keys(attendeeChanges).length && projectIds.length) {
+                    await Meeting.updateMany({ project: { $in: projectIds }, 'attendees.email': previousEmail },
+                        { $set: attendeeChanges }, { session, arrayFilters: [{ 'person.email': previousEmail }] });
+                }
+            }
         });
-
         res.status(200).json({
             success: true,
-            data: user
+            data: user.toJSON()
         });
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            error: err.message
-        });
+    } catch (error) {
+        next(error);
+    } finally {
+        if (session) await session.endSession();
     }
 };
 

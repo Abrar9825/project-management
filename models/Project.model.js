@@ -133,7 +133,7 @@ const StageSchema = new mongoose.Schema({
     assetRequests: [{
         label: String,
         type: { type: String, enum: ['logo', 'content', 'brand-guide', 'api-keys', 'approval', 'other'], default: 'other' },
-        status: { type: String, enum: ['pending', 'received', 'rejected'], default: 'pending' },
+        status: { type: String, enum: ['pending', 'received', 'approved', 'rejected'], default: 'pending' },
         fileName: String,
         fileUrl: String,
         requestedAt: { type: Date, default: Date.now },
@@ -153,6 +153,13 @@ const TeamMemberSchema = new mongoose.Schema({
         ref: 'User'
     },
     name: String
+});
+
+const ClientUpdateSchema = new mongoose.Schema({
+    message: { type: String, required: true, trim: true, maxlength: 1000 },
+    author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    authorName: { type: String, required: true },
+    createdAt: { type: Date, default: Date.now }
 });
 
 const ProjectSchema = new mongoose.Schema({
@@ -201,6 +208,7 @@ const ProjectSchema = new mongoose.Schema({
     },
     team: [TeamMemberSchema],
     stages: [StageSchema],
+    clientUpdates: [ClientUpdateSchema],
     totalAmount: {
         type: Number,
         default: 0,
@@ -394,6 +402,7 @@ ProjectSchema.pre('save', function() {
 ProjectSchema.index({ name: 'text', client: 'text' });
 ProjectSchema.index({ status: 1, priority: 1 });
 ProjectSchema.index({ createdAt: -1 });
+ProjectSchema.index({ createdBy: 1, createdAt: -1 });
 ProjectSchema.index({ 'team.user': 1, createdAt: -1 });
 ProjectSchema.index({ 'clientAccess.users': 1 });
 ProjectSchema.index({ sourceLead: 1 }, { unique: true, sparse: true });

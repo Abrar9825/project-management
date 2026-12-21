@@ -40,6 +40,7 @@ router.get('/my/completed', getMyCompletedTasks);
 
 // Stats route
 router.get('/stats', getTaskStats);
+router.get('/people', require('../controllers/task.controller').getTaskPeople);
 
 // Task CRUD routes
 router.route('/')

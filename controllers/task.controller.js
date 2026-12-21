@@ -6,7 +6,8 @@ const { Activity } = require('../models/Activity.model');
 const { sendTaskAssignedEmail } = require('../services/emailService');
 const { getId, fail, validateId, projectScope, canReadProject, canManageProject, pick } = require('../services/accessPolicy');
 
-const statuses = ['pending', 'in-progress', 'review', 'completed', 'blocked'];
+const statuses = ['pending', 'in-progress', 'review', 'completed'];
+const completedWindowMs = 24 * 60 * 60 * 1000;
 const editableFields = ['title', 'description', 'role', 'assignee', 'deadline', 'priority', 'stageName', 'status', 'type'];
 
 const handle = action => async (req, res, next) => {
@@ -18,11 +19,25 @@ const handle = action => async (req, res, next) => {
 };
 
 const scopedQuery = async (req, mine = false) => {
-    const projectIds = await Project.distinct('_id', { $and: [projectScope(req.user), ...(req.query.project ? [] : [{ isActive: { $ne: false } }])] });
-    const query = { project: { $in: projectIds }, isActive: { $ne: false } };
-    if (req.query.project) {
+    let projectIds;
+    let developerProjectIds = [];
+    if (req.user.role === 'subadmin') {
+        const filter = { ...projectScope(req.user), ...(req.query.project ? { _id: validateId(req.query.project) } : { isActive: { $ne: false } }) };
+        const projects = await Project.find(filter).select('createdBy team.user team.role').lean();
+        projectIds = projects.map(project => project._id);
+        developerProjectIds = projects.filter(project => !canManageProject(req.user, project)).map(project => project._id);
+    } else if (req.query.project) {
         const projectId = validateId(req.query.project);
-        query.project = { $in: projectIds.filter(id => getId(id) === projectId) };
+        const allowed = await Project.exists({ _id: projectId, ...projectScope(req.user) });
+        projectIds = allowed ? [new mongoose.Types.ObjectId(projectId)] : [];
+    } else {
+        projectIds = await Project.distinct('_id', { $and: [projectScope(req.user), { isActive: { $ne: false } }] });
+    }
+    const query = { project: { $in: projectIds }, isActive: { $ne: false } };
+    if (req.user.role === 'subadmin' && developerProjectIds.length) {
+        const managerProjectIds = projectIds.filter(id => !developerProjectIds.some(developerId => getId(developerId) === getId(id)));
+        query.$or = [{ project: { $in: managerProjectIds } },
+            { project: { $in: developerProjectIds }, assignee: req.user._id || req.user.id }];
     }
     if (mine || req.user.role === 'developer') {
         query.assignee = req.user._id || req.user.id;
@@ -30,12 +45,18 @@ const scopedQuery = async (req, mine = false) => {
     } else if (req.query.assignee) {
         query.assignee = validateId(req.query.assignee);
     }
+    if (req.query.creator) query.createdBy = validateId(req.query.creator);
     if (req.query.status) {
         if (!statuses.includes(req.query.status)) fail(400, 'Select a valid task status');
         query.status = req.query.status;
-    } else if (req.query.excludeCompleted === 'true') {
-        query.status = { $ne: 'completed' };
     }
+    const view = req.query.view || (req.query.excludeCompleted === 'true' ? 'active' : 'all');
+    const cutoff = new Date(Date.now() - completedWindowMs);
+    if (view === 'active') query.$and = [{ $or: [{ status: { $ne: 'completed' } },
+        { status: 'completed', completedAt: { $gte: cutoff } }] }];
+    else if (view === 'history') query.$and = [{ status: 'completed' }, { $or: [
+        { completedAt: { $lt: cutoff } }, { completedAt: null }] }];
+    else if (view !== 'all') fail(400, 'Select a valid task view');
     if (req.query.priority) {
         if (!['low', 'medium', 'high', 'critical'].includes(req.query.priority)) fail(400, 'Select a valid priority');
         query.priority = req.query.priority;
@@ -43,6 +64,14 @@ const scopedQuery = async (req, mine = false) => {
     if (req.query.search) {
         const search = String(req.query.search).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         query.title = { $regex: search, $options: 'i' };
+    }
+    if (req.query.from || req.query.to) {
+        const from = new Date(req.query.from);
+        const to = new Date(req.query.to);
+        if (!req.query.from || !req.query.to || Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from || to - from > 35 * 86400000) {
+            fail(400, 'Select a valid calendar month');
+        }
+        query.deadline = { $gte: from, $lt: to };
     }
     return query;
 };
@@ -85,13 +114,11 @@ const notifyAssignment = async (task, session) => {
 };
 
 const setStatus = (task, status, user, project) => {
-    if (project.stages.some(stage => stage.name === task.stageName && stage.approved)) fail(409, 'This task belongs to an approved stage');
     const transitions = {
-        pending: ['in-progress', 'blocked'],
-        'in-progress': ['pending', 'blocked', 'review', 'completed'],
-        review: ['in-progress', 'completed', 'blocked'],
-        completed: ['in-progress'],
-        blocked: ['pending', 'in-progress']
+        pending: ['in-progress'],
+        'in-progress': ['pending', 'review', 'completed'],
+        review: ['in-progress', 'completed'],
+        completed: ['in-progress']
     };
     if (status === task.status) return;
     if (task.status === 'completed' && !canManageProject(user, project)) fail(403, 'Only the project manager can reopen completed tasks');
@@ -104,28 +131,33 @@ const setStatus = (task, status, user, project) => {
 };
 
 const list = async (req, res, mine, completed) => {
-    const query = await scopedQuery(req, mine);
-    if (completed === true) query.status = 'completed';
-    if (completed === false && !req.query.status) query.status = { $ne: 'completed' };
+    const query = await scopedQuery({ ...req, query: { ...req.query,
+        ...(completed === true ? { view: 'history' } : completed === false ? { view: 'active' } : {}) } }, mine);
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
-    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+    const limit = Math.min(req.query.calendar === 'true' ? 1000 : 100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
     const [tasks, total] = await Promise.all([
-        Task.find(query).populate('project', 'name client').populate('assignee', 'name email').populate('createdBy', 'name')
-            .sort(req.query.status === 'completed' ? { completedAt: -1, _id: -1 } : { deadline: 1, _id: 1 }).skip((page - 1) * limit).limit(limit),
+        Task.find(query).populate('project', 'name client').populate('assignee', 'name email phone').populate('createdBy', 'name')
+            .sort(completed === true || req.query.view === 'history' ? { completedAt: -1, _id: -1 } : { deadline: 1, _id: 1 }).skip((page - 1) * limit).limit(limit).lean(),
         Task.countDocuments(query)
     ]);
     res.json({ success: true, count: tasks.length, total, page, pages: Math.ceil(total / limit), data: tasks });
 };
 
 exports.getTasks = handle((req, res) => list(req, res, false));
+exports.getTaskPeople = handle(async (req, res) => {
+    const query = await scopedQuery({ ...req, query: { ...(req.query.project ? { project: req.query.project } : {}) } });
+    const [assignees, creators] = await Promise.all([Task.distinct('assignee', query), Task.distinct('createdBy', query)]);
+    const people = await User.find({ _id: { $in: [...assignees, ...creators] } }).select('name').sort({ name: 1 }).lean();
+    res.json({ success: true, data: people });
+});
 exports.getMyTasks = handle((req, res) => list(req, res, true, false));
 exports.getMyCompletedTasks = handle((req, res) => list(req, res, true, true));
 
 exports.getTask = handle(async (req, res) => {
     const task = await Task.findById(req.params.id).populate('project', 'name client').populate('assignee', 'name email').populate('createdBy', 'name');
     if (!task) fail(404, 'Task not found');
-    await taskProject(req, task);
-    if (req.user.role === 'developer' && getId(task.assignee) !== getId(req.user)) fail(403, 'You can only view your own tasks');
+    const project = await taskProject(req, task);
+    if (!canManageProject(req.user, project) && getId(task.assignee) !== getId(req.user)) fail(403, 'You can only view your own tasks in this project');
     res.json({ success: true, data: task });
 });
 
@@ -136,7 +168,7 @@ exports.createTask = handle(async (req, res) => {
         await session.withTransaction(async () => {
             const project = await Project.findById(validateId(req.body.project)).session(session);
             if (!project) fail(404, 'Project not found');
-            const selfAssigned = req.user.role === 'developer' && canReadProject(req.user, project);
+            const selfAssigned = !canManageProject(req.user, project) && ['developer', 'subadmin'].includes(req.user.role) && canReadProject(req.user, project);
             if (!canManageProject(req.user, project) && !selfAssigned) fail(403, 'Only the project manager or a project developer can create tasks');
             if (project.isActive === false) fail(409, 'This project is archived');
             const changes = pick(req.body, editableFields.filter(field => field !== 'status'));
@@ -147,7 +179,6 @@ exports.createTask = handle(async (req, res) => {
             }
             const stage = project.stages.find(stage => stage.name === (changes.stageName || project.currentStage));
             if (!stage) fail(400, 'Select a stage from this project');
-            if (stage.approved) fail(409, 'Tasks cannot be added to an approved stage');
             const assignment = await resolveAssignee(project, changes.assignee, changes.role, session);
             await Project.updateOne({ _id: project._id }, { $inc: { __v: 1 } }, { session });
             [task] = await Task.create([{ ...changes, ...assignment, project: project._id, projectName: project.name,
@@ -170,7 +201,6 @@ const mutateTask = async (req, action) => {
             const project = await taskProject(req, task, session);
             if (task.isActive === false) fail(409, 'This task is archived');
             if (!canManageProject(req.user, project) && getId(task.assignee) !== getId(req.user)) fail(403, 'You cannot change this task');
-            if (project.stages.some(stage => stage.name === task.stageName && stage.approved)) fail(409, 'This task belongs to an approved stage');
             await Project.updateOne({ _id: project._id }, { $inc: { __v: 1 } }, { session });
             await action(task, project, session);
             return task;
@@ -193,7 +223,6 @@ exports.updateTask = handle(async (req, res) => {
         if (changes.stageName) {
             const stage = project.stages.find(stage => stage.name === changes.stageName);
             if (!stage) fail(400, 'Select a stage from this project');
-            if (stage.approved) fail(409, 'Tasks cannot be moved into an approved stage');
         }
         if (changes.status) setStatus(task, changes.status, req.user, project);
         delete changes.status;
@@ -243,10 +272,16 @@ exports.updateTaskStatus = handle(async (req, res) => {
 
 exports.getTaskStats = handle(async (req, res) => {
     const query = await scopedQuery(req);
-    const stats = await Task.aggregate([{ $match: query }, { $group: { _id: '$status', count: { $sum: 1 } } }]);
-    const totals = { pending: 0, 'in-progress': 0, review: 0, completed: 0, blocked: 0, total: 0 };
+    const cutoff = new Date(Date.now() - completedWindowMs);
+    const stats = await Task.aggregate([{ $match: query }, { $group: { _id: '$status', count: { $sum: 1 },
+        recent: { $sum: { $cond: [{ $gte: ['$completedAt', cutoff] }, 1, 0] } } } }]);
+    const totals = { pending: 0, 'in-progress': 0, review: 0, completed: 0, completedRecent: 0, completedHistory: 0, total: 0 };
     for (const entry of stats) {
         totals[entry._id] = entry.count;
+        if (entry._id === 'completed') {
+            totals.completedRecent = entry.recent;
+            totals.completedHistory = entry.count - entry.recent;
+        }
         totals.total += entry.count;
     }
     res.json({ success: true, data: totals });

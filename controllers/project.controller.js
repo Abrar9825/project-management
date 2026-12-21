@@ -2,7 +2,7 @@ const Project = require('../models/Project.model');
 const { Activity, Remark } = require('../models/Activity.model');
 const { ClientPayment } = require('../models/Payment.model');
 const AutomationEngine = require('../services/automationEngine');
-const { sendProjectCreatedEmail, sendStageCompletionEmail, sendAssetRequestEmail } = require('../services/emailService');
+const { sendNotificationEmail, sendStageCompletionEmail, sendAssetRequestEmail } = require('../services/emailService');
 const { projectScope, activityScope, serializeProject, pick, fail, getId, canManageProject, canViewQuote } = require('../services/accessPolicy');
 const { normalizeTeam } = require('../services/teamService');
 const Task = require('../models/Task.model');
@@ -35,9 +35,9 @@ exports.getProjects = async (req, res) => {
         }
 
         const projects = await Project.find(query)
-            .populate('team.user', 'name email')
+            .select('name client type priority startDate dueDate mode status progress currentStage isActive createdBy team clientAccess totalAmount')
             .populate('createdBy', 'name')
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1 }).lean();
 
         res.status(200).json({
             success: true,
@@ -82,11 +82,26 @@ exports.getProject = async (req, res) => {
 };
 
 // @desc    Create project
+exports.getClientOptions = async (req, res, next) => {
+    try {
+        const clients = await User.find({ role: 'client', isActive: true }).select('name email phone').sort({ name: 1 }).lean();
+        res.json({ success: true, data: clients });
+    } catch (error) { next(error); }
+};
+
+// @desc    Create project
 // @route   POST /api/projects
 // @access  Private/Admin
 exports.createProject = async (req, res, next) => {
     let session;
     try {
+        let clientName = String(req.body.clientName || '').trim();
+        let email = String(req.body.clientEmail || '').trim().toLowerCase();
+        let clientPhone = String(req.body.clientPhone || '').trim();
+        const selectedClientId = req.body.clientId ? require('../services/accessPolicy').validateId(req.body.clientId) : null;
+        if (!selectedClientId && (!clientName || clientName.length > 50)) fail(400, 'Enter the client contact name (up to 50 characters)');
+        if (!selectedClientId && !/^[^\s@<>\r\n,;]+@[^\s@<>\r\n,;]+\.[^\s@<>\r\n,;]+$/.test(email)) fail(400, 'Enter a valid client email');
+        if (clientPhone.length > 50) fail(400, 'Client phone must be 50 characters or fewer');
         const financialKeys = ['advancePercent', 'milestones', 'advanceDueDate', 'milestoneDueDate', 'paymentTerms', 'paymentMedium', 'milestonesData'];
         if (req.user.role !== 'admin' && financialKeys.some(key => Object.prototype.hasOwnProperty.call(req.body, key))) {
             fail(403, 'Only an admin can manage payment schedules');
@@ -101,14 +116,34 @@ exports.createProject = async (req, res, next) => {
             requestedTeam.push({ user: req.user._id, role: 'Project Manager' });
         }
         const safeTeam = await normalizeTeam(requestedTeam, req.user);
-        const email = String(req.body.clientEmail || '').trim().toLowerCase();
-        if (email && !/^[^\s@]+\@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid client email');
-        const clientUser = email ? await User.findOne({ email, role: 'client', isActive: true }) : null;
         session = await require('mongoose').startSession();
         let project;
+        let notification;
         await session.withTransaction(async () => {
+            let clientUser = selectedClientId
+                ? await User.findOne({ _id: selectedClientId, role: 'client', isActive: true }).session(session)
+                : await User.findOne({ email }).session(session);
+            if (selectedClientId && !clientUser) fail(400, 'Select an active client account');
+            if (selectedClientId) { clientName = clientUser.name; email = clientUser.email; clientPhone = clientUser.phone || ''; }
+            let invitationToken;
+            let invitationExpires;
+            if (clientUser && (clientUser.role !== 'client' || !clientUser.isActive)) {
+                fail(409, 'This email belongs to another or inactive account. Ask an admin to resolve it first.');
+            }
+            if (!clientUser) {
+                const { randomBytes, createHash } = require('crypto');
+                invitationToken = randomBytes(32).toString('hex');
+                invitationExpires = new Date(Date.now() + 48 * 3600000);
+                [clientUser] = await User.create([{
+                    name: clientName, email, phone: clientPhone, role: 'client',
+                    password: randomBytes(18).toString('base64url'), createdBy: req.user._id,
+                    mustChangePassword: true, temporaryPasswordExpires: invitationExpires,
+                    passwordResetToken: createHash('sha256').update(invitationToken).digest('hex'),
+                    passwordResetExpires: invitationExpires
+                }], { session });
+            }
             [project] = await Project.create([{ ...data, team: safeTeam, stages: defaultStages, createdBy: req.user._id,
-                clientAccess: { enabled: !!clientUser, users: clientUser ? [clientUser._id] : [], clientName: data.client, clientEmail: email }
+                clientAccess: { enabled: true, users: [clientUser._id], clientName, clientEmail: email, clientPhone }
             }], { session });
             if (req.user.role === 'admin' && Number(project.totalAmount) > 0) {
                 const rows = require('../services/paymentSchedule').buildSchedule(project, req.user._id);
@@ -118,15 +153,28 @@ exports.createProject = async (req, res, next) => {
             }
             await Activity.create([{ project: project._id, user: req.user._id, userName: req.user.name,
                 action: 'created the project', type: 'general' }], { session });
-        });
-        let notification;
-        if (email) {
-            try {
-                notification = await sendProjectCreatedEmail(email, data.client, { ...data, id: project._id });
-            } catch {
-                notification = { status: 'failed', queued: false };
+            const portalUrl = require('../config/publicUrl').projectUrl(project._id, true);
+            if (invitationToken) {
+                const setupUrl = new URL('/reset-password', require('../config/publicUrl').publicOrigin());
+                setupUrl.searchParams.set('token', invitationToken);
+                setupUrl.searchParams.set('next', '/client-portal?id=' + project._id);
+                notification = await sendNotificationEmail(email, clientName, {
+                    title: 'Your Kinnovance client portal is ready',
+                    message: 'Your client account has been created. Set your own password with this private, single-use link within 48 hours. Then sign in to follow project progress, send requests and view updates.',
+                    details: { Project: project.name, 'Client portal': portalUrl },
+                    link: setupUrl.href, linkText: 'Set password and open portal',
+                    expiresAt: invitationExpires, session,
+                    eventKey: 'client-invite:' + clientUser._id + ':' + project._id
+                });
+            } else {
+                notification = await sendNotificationEmail(email, clientUser.name, {
+                    title: 'A project is ready in your client portal',
+                    message: 'Your existing client account now has access to this project. Sign in to follow progress and connect with the team.',
+                    details: { Project: project.name }, link: portalUrl, linkText: 'Open client portal',
+                    session, eventKey: 'client-project:' + clientUser._id + ':' + project._id
+                });
             }
-        }
+        });
         res.status(201).json({ success: true, data: serializeProject(project, req.user), notification });
     } catch (error) {
         next(error);
@@ -150,12 +198,22 @@ exports.updateProject = async (req, res, next) => {
             });
         }
 
-        const operationalFields = ['name', 'client', 'type', 'priority', 'dueDate', 'startDate', 'description', 'scopeOfWork', 'deliverables', 'communicationChannels', 'team'];
+        const operationalFields = ['name', 'client', 'type', 'priority', 'dueDate', 'startDate', 'description', 'scopeOfWork', 'deliverables', 'communicationChannels', 'team', 'clientId', 'clientName', 'clientEmail', 'clientPhone'];
         const adminFields = [...operationalFields, 'mode', 'isActive', 'clientAccess', 'totalAmount', 'advancePercent', 'milestones', 'advanceDueDate', 'milestoneDueDate', 'paymentTerms', 'paymentMedium', 'latePaymentPolicy', 'milestonesData'];
         const allowedFields = req.user.role === 'admin' ? adminFields : [...operationalFields, ...(canViewQuote(req.user, project) ? ['totalAmount'] : [])];
         const unsupported = Object.keys(req.body).filter(key => !allowedFields.includes(key));
         if (unsupported.length) return res.status(403).json({ success: false, error: 'You cannot update these project fields: ' + unsupported.join(', ') });
         const changes = pick(req.body, allowedFields);
+        const clientId = changes.clientId ? require('../services/accessPolicy').validateId(changes.clientId) : null;
+        const editClient = ['clientId', 'clientName', 'clientEmail', 'clientPhone'].some(field => changes[field] !== undefined);
+        const contactName = String(changes.clientName || '').trim();
+        const contactEmail = String(changes.clientEmail || '').trim().toLowerCase();
+        const contactPhone = String(changes.clientPhone || '').trim();
+        for (const field of ['clientId', 'clientName', 'clientEmail', 'clientPhone']) delete changes[field];
+        if (editClient && !clientId && (!contactName || contactName.length > 50 || !/^[^\s@<>\r\n,;]+@[^\s@<>\r\n,;]+\.[^\s@<>\r\n,;]+$/.test(contactEmail))) {
+            return res.status(400).json({ success: false, error: 'Enter a valid client name and email' });
+        }
+        if (contactPhone.length > 50) return res.status(400).json({ success: false, error: 'Client phone must be 50 characters or fewer' });
         if (changes.team) {
             changes.team = await normalizeTeam(changes.team, req.user, project);
             const removed = project.team.filter(member => !changes.team.some(nextMember =>
@@ -199,12 +257,56 @@ exports.updateProject = async (req, res, next) => {
             }
             const quoteChanged = changes.totalAmount !== undefined && minorUnits(changes.totalAmount) !== minorUnits(current.totalAmount || 0);
             const scheduleFields = ['advancePercent', 'milestones', 'advanceDueDate', 'milestoneDueDate', 'milestonesData'];
-            if ((quoteChanged || scheduleFields.some(field => changes[field] !== undefined)) &&
+            const scheduleChanged = scheduleFields.some(field => changes[field] !== undefined &&
+                JSON.stringify(changes[field]) !== JSON.stringify(current[field]));
+            if ((quoteChanged || scheduleChanged) &&
                 await ClientPayment.exists({ project: current._id }).session(session)) {
                 fail(409, 'The agreed financial schedule is locked once a ledger exists. Preserve existing financial history.');
             }
+            if (editClient) {
+                let contact = clientId
+                    ? await User.findOne({ _id: clientId, role: 'client', isActive: true }).session(session)
+                    : await User.findOne({ email: contactEmail }).session(session);
+                if (clientId && !contact) fail(400, 'Select an active client account');
+                if (contact && (contact.role !== 'client' || !contact.isActive)) fail(409, 'This email belongs to another or inactive account');
+                let invitationToken;
+                let invitationExpires;
+                if (!contact) {
+                    const { randomBytes, createHash } = require('crypto');
+                    invitationToken = randomBytes(32).toString('hex');
+                    invitationExpires = new Date(Date.now() + 48 * 3600000);
+                    [contact] = await User.create([{ name: contactName, email: contactEmail, phone: contactPhone,
+                        role: 'client', password: randomBytes(18).toString('base64url'), createdBy: req.user._id,
+                        mustChangePassword: true, temporaryPasswordExpires: invitationExpires,
+                        passwordResetToken: createHash('sha256').update(invitationToken).digest('hex'),
+                        passwordResetExpires: invitationExpires }], { session });
+                }
+                const nextEmail = contact.email;
+                const nextName = clientId ? contact.name : contactName;
+                const nextPhone = clientId ? contact.phone || '' : contactPhone;
+                const wasBound = (current.clientAccess?.users || []).some(user => getId(user) === getId(contact));
+                changes.clientAccess = { ...(current.clientAccess?.toObject?.() || {}), enabled: true, users: [contact._id],
+                    clientName: nextName, clientEmail: nextEmail, clientPhone: nextPhone };
+                if (!wasBound || invitationToken) {
+                    const portalUrl = require('../config/publicUrl').projectUrl(current._id, true);
+                    const setupUrl = new URL('/reset-password', require('../config/publicUrl').publicOrigin());
+                    if (invitationToken) {
+                        setupUrl.searchParams.set('token', invitationToken);
+                        setupUrl.searchParams.set('next', '/client-portal?id=' + current._id);
+                    }
+                    await sendNotificationEmail(nextEmail, nextName, {
+                        title: invitationToken ? 'Your Kinnovance client portal is ready' : 'A project is ready in your client portal',
+                        message: invitationToken ? 'Set your password with this private, single-use link within 48 hours.' : 'Sign in to follow project progress and connect with the team.',
+                        details: { Project: changes.name || current.name, 'Client portal': portalUrl },
+                        link: invitationToken ? setupUrl.href : portalUrl,
+                        linkText: invitationToken ? 'Set password and open portal' : 'Open client portal',
+                        expiresAt: invitationExpires, session,
+                        eventKey: 'client-project:' + contact._id + ':' + current._id
+                    });
+                }
+            }
             Object.assign(current, changes);
-            if (Number(current.totalAmount) > 0 && (quoteChanged || scheduleFields.some(field => changes[field] !== undefined))) {
+            if (Number(current.totalAmount) > 0 && (quoteChanged || scheduleChanged)) {
                 buildSchedule(current, req.user._id);
             }
             await current.save({ session });
@@ -744,7 +846,7 @@ exports.addAssetRequest = async (req, res, next) => {
             await project.save({ session });
             await Activity.create([{ project: project._id, user: req.user._id, userName: req.user.name,
                 action: 'requested "' + asset.label + '" for ' + stage.name, type: 'stage' }], { session });
-            if (stage.clientVisible && project.clientAccess?.enabled && project.clientAccess.clientEmail) {
+            if (project.clientAccess?.enabled && project.clientAccess.clientEmail) {
                 await sendAssetRequestEmail(project.clientAccess.clientEmail, project.clientAccess.clientName || project.client,
                     { label: asset.label, type: asset.type, note: asset.note }, { name: stage.name }, { id: project._id, name: project.name },
                     { session, eventKey: 'asset-request:' + project._id + ':' + asset._id });
@@ -770,7 +872,7 @@ const assetProject = async (req, session) => {
     if (!stage) fail(404, 'Stage not found');
     if (stage.approved) fail(409, 'Approved stage assets cannot be changed');
     const manager = canManageProject(req.user, project);
-    if (!manager && !(req.user.role === 'client' && stage.clientVisible)) fail(403, 'Only the project manager or invited client can submit this asset');
+    if (!manager && req.user.role !== 'client') fail(403, 'Only the project manager or invited client can submit this asset');
     return { project, stage, manager };
 };
 
@@ -795,8 +897,9 @@ exports.updateAssetRequest = async (req, res, next) => {
             if (!asset) fail(404, 'Asset request not found');
             const allowedFields = manager ? ['label', 'type', 'note', 'status'] : ['note', 'status'];
             if (Object.keys(req.body).some(field => !allowedFields.includes(field))) fail(400, 'Unsupported asset fields');
+            const previousStatus = asset.status;
             if (!manager && req.body.status && req.body.status !== 'received') fail(403, 'Only the project manager can review assets');
-            if (req.body.status !== undefined && !['pending', 'received', 'rejected'].includes(req.body.status)) fail(400, 'Select a valid asset status');
+            if (req.body.status !== undefined && !['pending', 'received', 'approved', 'rejected'].includes(req.body.status)) fail(400, 'Select a valid asset status');
             if (req.body.label !== undefined && !String(req.body.label).trim()) fail(400, 'An asset request needs a label');
             Object.assign(asset, pick(req.body, allowedFields));
             if (req.file) {
@@ -804,8 +907,8 @@ exports.updateAssetRequest = async (req, res, next) => {
                 asset.fileUrl = '/uploads/' + req.file.filename;
                 asset.status = 'received';
             }
-            asset.receivedAt = asset.status === 'received' ? new Date() : undefined;
-            if (manager && req.body.status === 'received') {
+            asset.receivedAt = ['received', 'approved'].includes(asset.status) ? (asset.receivedAt || new Date()) : undefined;
+            if (manager && ['received', 'approved'].includes(req.body.status)) {
                 const matchingItem = asset.label && stage.items.find(item => item.text && item.text.toLowerCase().includes(asset.label.toLowerCase()));
                 if (matchingItem) matchingItem.done = true;
             }
@@ -816,6 +919,47 @@ exports.updateAssetRequest = async (req, res, next) => {
             await project.save({ session });
             await Activity.create([{ project: project._id, user: req.user._id, userName: req.user.name,
                 action: 'updated asset "' + asset.label + '" to ' + asset.status, type: 'stage' }], { session });
+
+            // Email notifications for asset upload (to team) and review updates (to client)
+            const { sendNotificationEmail } = require('../services/emailService');
+            const { projectUrl } = require('../config/publicUrl');
+            const stamp = new Date().toISOString();
+            if (!manager && (req.file || asset.status === 'received')) {
+                const recipientIds = [...new Set([
+                    project.createdBy,
+                    ...(project.team || []).filter(m => m.role === 'Project Manager').map(m => m.user)
+                ].filter(Boolean).map(String))];
+                const managers = await User.find({ _id: { $in: recipientIds }, isActive: true }).select('name email').session(session);
+                for (const recipient of managers) {
+                    if (!recipient.email) continue;
+                    await sendNotificationEmail(recipient.email, recipient.name, {
+                        title: `Client uploaded asset: ${asset.label}`,
+                        message: `${req.user.name} uploaded a file for "${asset.label}" in ${stage.name}. It is now under review.`,
+                        details: { Project: project.name, Stage: stage.name, Asset: asset.label, File: asset.fileName || 'Uploaded', Status: 'Under review' },
+                        link: projectUrl(project._id, false) + '&tab=assets',
+                        linkText: 'Review asset',
+                        session,
+                        eventKey: `asset-uploaded:${project._id}:${asset._id}:${recipient._id}:${stamp}`
+                    });
+                }
+            } else if (manager && project.clientAccess?.enabled && project.clientAccess.clientEmail && (asset.status !== previousStatus || req.body.note)) {
+                const statusCopy = {
+                    received: { title: `Asset under review: ${asset.label}`, msg: 'We received your asset and our team is currently reviewing it.', label: 'Under review' },
+                    approved: { title: `Asset approved (Done): ${asset.label}`, msg: 'Your submitted asset has been reviewed and approved. Thank you!', label: 'Done' },
+                    rejected: { title: `Re-upload needed: ${asset.label}`, msg: 'Please review the note below and upload an updated version of this asset.', label: 'Re-upload needed' }
+                }[asset.status];
+                if (statusCopy) {
+                    await sendNotificationEmail(project.clientAccess.clientEmail, project.clientAccess.clientName || project.client, {
+                        title: statusCopy.title,
+                        message: statusCopy.msg,
+                        details: { Project: project.name, Stage: stage.name, Asset: asset.label, Status: statusCopy.label, Note: asset.note || undefined },
+                        link: projectUrl(project._id, true) + '&tab=assets',
+                        linkText: 'View assets',
+                        session,
+                        eventKey: `asset-status:${project._id}:${asset._id}:${asset.status}:${stamp}`
+                    });
+                }
+            }
             updated = asset.toObject();
         });
         committed = true;
@@ -992,13 +1136,27 @@ exports.getClientView = async (req, res) => {
                 doneItems: s.items ? s.items.filter(i => i.done).length : 0
             }));
 
-        // Client deliverables tracker
+        // Client deliverables tracker (always include requests addressed to the client across all stages/statuses)
         const pendingFromClient = [];
         const completedByClient = [];
-        filteredStages.forEach(stage => {
+        const assetRequests = [];
+        project.stages.forEach(stage => {
             (stage.assetRequests || []).forEach(asset => {
-                if (asset.status === 'pending') pendingFromClient.push({ stageName: stage.name, stageId: stage._id, assetId: asset._id, label: asset.label, type: asset.type });
-                else if (asset.status === 'received') completedByClient.push({ stageName: stage.name, label: asset.label, receivedAt: asset.receivedAt, fileName: asset.fileName || '', fileUrl: asset.fileUrl || '' });
+                assetRequests.push({
+                    stageName: stage.name,
+                    stageId: stage._id,
+                    assetId: asset._id,
+                    label: asset.label,
+                    type: asset.type,
+                    status: asset.status,
+                    note: asset.note || '',
+                    fileName: asset.fileName || '',
+                    fileUrl: asset.fileUrl || '',
+                    requestedAt: asset.requestedAt,
+                    receivedAt: asset.receivedAt
+                });
+                if (asset.status === 'pending' || asset.status === 'rejected') pendingFromClient.push({ stageName: stage.name, stageId: stage._id, assetId: asset._id, label: asset.label, type: asset.type, note: asset.note || '', status: asset.status });
+                else if (['received', 'approved'].includes(asset.status)) completedByClient.push({ stageName: stage.name, label: asset.label, status: asset.status, receivedAt: asset.receivedAt, fileName: asset.fileName || '', fileUrl: asset.fileUrl || '' });
             });
         });
 
@@ -1029,6 +1187,7 @@ exports.getClientView = async (req, res) => {
                 overdueCount: overduePayments.length,
                 details: payments.map(p => ({ label: p.label, amount: p.amount, status: p.status, date: p.date }))
             },
+            assetRequests,
             pendingFromClient,
             completedByClient,
             blockerReasons,

@@ -22,7 +22,7 @@ const projectScope = user => {
     }
     const userId = user._id || user.id;
     if (user.role === 'subadmin') {
-        return { $or: [{ createdBy: userId }, { team: { $elemMatch: { user: userId, role: 'Project Manager' } } }] };
+        return { $or: [{ createdBy: userId }, { 'team.user': userId }] };
     }
     return { 'team.user': userId };
 };
@@ -47,7 +47,7 @@ const canReadProject = (user, project) => {
     if (user.role === 'client') {
         return !!project.clientAccess?.enabled && (project.clientAccess.users || []).some(client => getId(client) === getId(user));
     }
-    if (user.role === 'subadmin') return canManageProject(user, project);
+    if (user.role === 'subadmin') return canManageProject(user, project) || isProjectMember(user, project);
     return user.role === 'developer' && isProjectMember(user, project);
 };
 

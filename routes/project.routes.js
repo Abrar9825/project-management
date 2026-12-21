@@ -16,10 +16,7 @@ const storage = multer.diskStorage({
         cb(null, 'asset-' + uniqueSuffix + ext);
     }
 });
-const upload = multer({
-    storage,
-    limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 10 },
-    fileFilter: (req, file, done) => {
+const assetFileFilter = (req, file, done) => {
         const mimeByExtension = {
             '.pdf': ['application/pdf'], '.png': ['image/png'], '.jpg': ['image/jpeg'], '.jpeg': ['image/jpeg'],
             '.webp': ['image/webp'], '.txt': ['text/plain'], '.doc': ['application/msword'],
@@ -29,7 +26,11 @@ const upload = multer({
         const error = new Error('Upload a PDF, image, text or Word document');
         error.statusCode = 400;
         done(error);
-    }
+};
+const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 10 }, fileFilter: assetFileFilter });
+const teamStorage = multer.diskStorage({
+    destination: (req, file, cb) => cb(null, path.join(__dirname, '..', 'public', 'uploads')),
+    filename: (req, file, cb) => cb(null, 'team-' + randomUUID() + path.extname(file.originalname).toLowerCase())
 });
 
 const {
@@ -69,11 +70,15 @@ const { protect, adminOnly, adminSubadminOnly } = require('../middleware/auth.mi
 const { handleValidation } = require('../middleware/validation.middleware');
 const { projectParam, manageProject, internalOnly } = require('../middleware/projectAccess.middleware');
 const { canManageProject } = require('../services/accessPolicy');
+const { listProjectAssets, uploadProjectAsset, deleteProjectAsset, listClientUpdates, publishClientUpdate } = require('../controllers/projectAsset.controller');
+const teamUpload = multer({ storage: teamStorage, limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 8 }, fileFilter: assetFileFilter });
 
 // Validation rules
 const createProjectValidation = [
     body('name').trim().notEmpty().withMessage('Project name is required'),
     body('client').trim().notEmpty().withMessage('Client name is required'),
+    body('clientName').if(body('clientId').not().exists({ values: 'falsy' })).trim().notEmpty().withMessage('Client contact name is required').isLength({ max: 50 }).withMessage('Client contact name must be 50 characters or fewer'),
+    body('clientEmail').if(body('clientId').not().exists({ values: 'falsy' })).isEmail().withMessage('Enter a valid client email'),
     body('type').isIn(['web', 'mobile', 'desktop', 'ecommerce', 'crm', 'api', 'other']).withMessage('Invalid project type'),
     body('priority').isIn(['low', 'medium', 'high', 'critical']).withMessage('Invalid priority')
 ];
@@ -86,7 +91,14 @@ router.route('/')
     .get(getProjects)
     .post(adminSubadminOnly, createProjectValidation, handleValidation, createProject);
 
+router.get('/clients', adminSubadminOnly, require('../controllers/project.controller').getClientOptions);
 router.get('/stats', adminOnly, getProjectStats);
+router.get('/:id/team-assets', listProjectAssets);
+router.post('/:id/team-assets', internalOnly, (req, res, next) => req.project.isActive === false
+    ? res.status(409).json({ success: false, error: 'This project is archived' }) : next(), teamUpload.single('file'), uploadProjectAsset);
+router.delete('/:id/team-assets/:assetId', internalOnly, deleteProjectAsset);
+router.get('/:id/client-updates', listClientUpdates);
+router.post('/:id/client-updates', adminSubadminOnly, manageProject, publishClientUpdate);
 router.put('/:id/restore', adminOnly, require('../controllers/project.controller').restoreProject);
 
 router.route('/:id')
@@ -141,7 +153,7 @@ router.put('/:id/stages/:stageId/asset-requests/:assetId', (req, res, next) => {
     if (!asset) return res.status(404).json({ success: false, error: 'Asset request not found' });
     if (stage.approved) return res.status(409).json({ success: false, error: 'Approved stage assets cannot be changed' });
     if (req.project.isActive === false) return res.status(409).json({ success: false, error: 'This project is archived' });
-    if (!canManageProject(req.user, req.project) && !(req.user.role === 'client' && stage.clientVisible)) {
+    if (!canManageProject(req.user, req.project) && req.user.role !== 'client') {
         return res.status(403).json({ success: false, error: 'Only the project manager or client can submit this asset' });
     }
     next();

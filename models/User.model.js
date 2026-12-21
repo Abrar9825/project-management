@@ -137,5 +137,6 @@ const hidePrivateFields = (document, value) => {
 UserSchema.set('toJSON', { virtuals: true, transform: hidePrivateFields });
 UserSchema.set('toObject', { virtuals: true, transform: hidePrivateFields });
 UserSchema.index({ createdBy: 1, role: 1 });
+UserSchema.index({ role: 1, isActive: 1, name: 1 });
 
 module.exports = mongoose.model('User', UserSchema);

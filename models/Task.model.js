@@ -38,7 +38,7 @@ const TaskSchema = new mongoose.Schema({
     },
     status: {
         type: String,
-        enum: ['pending', 'in-progress', 'review', 'completed', 'blocked'],
+        enum: ['pending', 'in-progress', 'review', 'completed'],
         default: 'pending'
     },
     priority: {
@@ -119,5 +119,8 @@ TaskSchema.virtual('formattedDuration').get(function() {
 TaskSchema.index({ project: 1, status: 1 });
 TaskSchema.index({ assignee: 1, status: 1 });
 TaskSchema.index({ deadline: 1 });
+TaskSchema.index({ project: 1, deadline: 1, assignee: 1 });
+TaskSchema.index({ project: 1, createdBy: 1, status: 1 });
+TaskSchema.index({ project: 1, status: 1, completedAt: -1 });
 
 module.exports = mongoose.model('Task', TaskSchema);

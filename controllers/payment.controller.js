@@ -39,6 +39,20 @@ const audit = async (req, record, kind, before, reason, session) => {
         action: kind.replace(/-/g, ' ') + (reason ? ': ' + reason : ''), type: 'payment' }], { session });
 };
 
+const notifyDeveloperPayout = async (record, project, developer, session) => {
+    if (!developer?.email) return;
+    const projectTotal = await DeveloperPayment.aggregate([{ $match: { project: project._id, developer: developer._id, status: 'paid' } },
+        { $group: { _id: null, amount: { $sum: '$amount' } } }]).session(session);
+    const total = Number(projectTotal[0]?.amount || 0);
+    await require('../services/emailService').sendNotificationEmail(developer.email, developer.name, {
+        title: 'Developer payment recorded: ' + project.name,
+        message: `A payment of INR ${Number(record.amount).toFixed(2)} was recorded for you. Total paid to you on this project: INR ${total.toFixed(2)}.`,
+        details: { Project: project.name, Payment: `INR ${Number(record.amount).toFixed(2)}`, 'Project total paid': `INR ${total.toFixed(2)}` },
+        link: require('../config/publicUrl').projectUrl(project._id), linkText: 'View project', session,
+        eventKey: 'developer-payment:' + record._id
+    });
+};
+
 exports.generatePaymentSchedule = handle(async (req, res) => {
     const records = await transaction(async session => {
         const project = await readProject(req.params.projectId, session);
@@ -102,7 +116,7 @@ const updateStatus = (Model, receivedStatus) => handle(async (req, res) => {
     const payment = await transaction(async session => {
         const record = await Model.findById(validateId(req.params.id)).session(session);
         if (!record) fail(404, 'Payment record not found');
-        await readProject(record.project, session);
+        const project = await readProject(record.project, session);
         const allowedFields = ['status', 'date', 'note', ...(Model === ClientPayment ? ['dueDate'] : [])];
         if (Object.keys(req.body).some(field => !allowedFields.includes(field))) fail(400, 'Financial amounts and record ownership are immutable');
         if (!['pending', receivedStatus, 'cancelled'].includes(req.body.status)) fail(400, 'Select a valid payment status');
@@ -125,6 +139,10 @@ const updateStatus = (Model, receivedStatus) => handle(async (req, res) => {
         }
         await record.save({ session });
         await audit(req, record, req.body.dueDate && before.status === record.status ? 'payment-due-date-corrected' : 'payment-status-changed', before, record.note, session);
+        if (Model === DeveloperPayment && before.status !== 'paid' && record.status === 'paid') {
+            const developer = await User.findById(record.developer).session(session);
+            await notifyDeveloperPayout(record, project, developer, session);
+        }
         return record;
     });
     res.json({ success: true, data: payment });
@@ -151,7 +169,7 @@ exports.sendOverdueNotice = handle(async (req, res) => {
 });
 
 exports.getDeveloperPaymentsByProject = handle(async (req, res) => {
-    const payments = await DeveloperPayment.find({ project: validateId(req.params.projectId) }).populate('developer', 'name email').sort({ date: -1 });
+    const payments = await DeveloperPayment.find({ project: validateId(req.params.projectId) }).populate('developer', 'name email phone').sort({ date: -1 });
     const total = payments.filter(payment => payment.status === 'paid').reduce((sum, payment) => sum + minorUnits(payment.amount), 0n);
     res.json({ success: true, count: payments.length, total: Number(total) / 100, data: payments });
 });
@@ -173,6 +191,7 @@ exports.addDeveloperPayment = handle(async (req, res) => {
             amount: Number(units) / 100, date: paymentDate(req.body.date), note: req.body.note,
             status: 'paid', createdBy: req.user._id }], { session });
         await audit(req, record, 'payout-recorded', null, record.note, session);
+        await notifyDeveloperPayout(record, project, developer, session);
         return record;
     });
     res.status(201).json({ success: true, data: payment });

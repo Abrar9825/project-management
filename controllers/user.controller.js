@@ -114,6 +114,9 @@ exports.createUser = async (req, res, next) => {
         const temporaryPassword = require('crypto').randomBytes(18).toString('base64url');
         const invitationToken = require('crypto').randomBytes(32).toString('hex');
         const expires = new Date(Date.now() + 48 * 3600000);
+        const setupUrl = new URL('/reset-password', require('../config/publicUrl').publicOrigin());
+        setupUrl.searchParams.set('token', invitationToken);
+        if (safeRole === 'client') setupUrl.searchParams.set('next', '/client-portal');
         let user;
         await session.withTransaction(async () => {
             [user] = await User.create([{
@@ -124,10 +127,12 @@ exports.createUser = async (req, res, next) => {
                 passwordResetExpires: expires
             }], { session });
             await require('../services/emailService').sendNotificationEmail(email, name, {
-                title: 'Welcome to Kinnovance',
-                message: 'Your workspace account is ready. Set your own password using this private, single-use link within 48 hours. You must replace your temporary password before accessing any workspace data.',
-                link: require('../config/publicUrl').publicOrigin() + '/reset-password?token=' + invitationToken,
-                linkText: 'Set your password', expiresAt: expires, session
+                title: safeRole === 'client' ? 'Your Kinnovance client portal is ready' : 'Welcome to Kinnovance',
+                message: safeRole === 'client'
+                    ? 'Set your password using this private, single-use link within 48 hours. Then sign in to follow project progress and connect with the team.'
+                    : 'Your workspace account is ready. Set your own password using this private, single-use link within 48 hours. You must replace your temporary password before accessing any workspace data.',
+                link: setupUrl.href, linkText: safeRole === 'client' ? 'Set password and open portal' : 'Set your password',
+                expiresAt: expires, session
             });
         });
         res.status(201).json({ success: true, data: user, onboarding: {

@@ -5,6 +5,7 @@ const { Activity } = require('../models/Activity.model');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const zlib = require('zlib');
 const { randomUUID } = require('crypto');
 
 // ======================== MULTER CONFIGURATION ========================
@@ -27,19 +28,37 @@ const storage = multer.diskStorage({
     }
 });
 
+const ALLOWED_MIMES = new Map([
+    ['.doc', ['application/msword', 'application/octet-stream']],
+    ['.docx', ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/octet-stream']],
+    ['.pdf', ['application/pdf']],
+    ['.txt', ['text/plain']],
+    ['.jpg', ['image/jpeg']],
+    ['.jpeg', ['image/jpeg']],
+    ['.png', ['image/png']],
+    ['.gif', ['image/gif']],
+    ['.webp', ['image/webp']]
+]);
+
+const CONTENT_TYPES = {
+    '.doc': 'application/msword',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.pdf': 'application/pdf',
+    '.txt': 'text/plain; charset=utf-8',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp'
+};
+
 const fileFilter = (req, file, cb) => {
-    const allowedMimes = ['application/msword', 
-                         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                         'application/pdf',
-                         'text/plain'];
-    const allowedExts = ['.doc', '.docx', '.pdf', '.txt'];
-    
-    const ext = path.extname(file.originalname).toLowerCase();
-    
-    if (allowedMimes.includes(file.mimetype) && allowedExts.includes(ext)) {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const allowedMimes = ALLOWED_MIMES.get(ext);
+    if (allowedMimes && allowedMimes.includes(file.mimetype)) {
         cb(null, true);
     } else {
-        cb(new Error('Only DOC, DOCX, PDF, and TXT files are allowed'), false);
+        cb(new Error('Only images (JPG, PNG, GIF, WEBP), PDF, DOC, DOCX, and TXT files are allowed'), false);
     }
 };
 
@@ -50,6 +69,94 @@ const upload = multer({
 });
 
 exports.uploadMiddleware = upload.array('documents', 10); // Max 10 files
+exports.uploadSingleMiddleware = upload.single('document');
+
+const resolveAttachmentPath = (attachment) => {
+    const fileName = path.basename(String(attachment?.filePath || ''));
+    if (!fileName) return null;
+    const absolutePath = path.resolve(leadUploadsDir, fileName);
+    return absolutePath.startsWith(leadUploadsDir + path.sep) ? absolutePath : null;
+};
+
+const sanitizeDisplayName = (input, fallbackExt = '') => {
+    const cleaned = path.basename(String(input || '').trim())
+        .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, '_')
+        .trim()
+        .slice(0, 180);
+    if (!cleaned) return '';
+    return fallbackExt && !path.extname(cleaned) ? cleaned + fallbackExt : cleaned;
+};
+
+const decodeXmlEntities = (value) => value
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, num) => String.fromCodePoint(parseInt(num, 10)))
+    .replace(/&amp;/g, '&');
+
+// Read word/document.xml via the ZIP central directory so data-descriptor DOCX files work without extra deps.
+const readZipEntry = (buffer, targetName) => {
+    let eocdOffset = -1;
+    const minOffset = Math.max(0, buffer.length - 65557);
+    for (let i = buffer.length - 22; i >= minOffset; i -= 1) {
+        if (buffer.readUInt32LE(i) === 0x06054b50) { eocdOffset = i; break; }
+    }
+    if (eocdOffset === -1) return null;
+    const entryCount = buffer.readUInt16LE(eocdOffset + 10);
+    let offset = buffer.readUInt32LE(eocdOffset + 16);
+    for (let i = 0; i < entryCount && offset + 46 <= buffer.length; i += 1) {
+        if (buffer.readUInt32LE(offset) !== 0x02014b50) break;
+        const method = buffer.readUInt16LE(offset + 10);
+        const compressedSize = buffer.readUInt32LE(offset + 20);
+        const nameLen = buffer.readUInt16LE(offset + 28);
+        const extraLen = buffer.readUInt16LE(offset + 30);
+        const commentLen = buffer.readUInt16LE(offset + 32);
+        const localHeaderOffset = buffer.readUInt32LE(offset + 42);
+        const name = buffer.toString('utf8', offset + 46, offset + 46 + nameLen);
+        offset += 46 + nameLen + extraLen + commentLen;
+        if (name !== targetName) continue;
+        if (localHeaderOffset + 30 > buffer.length) return null;
+        const localNameLen = buffer.readUInt16LE(localHeaderOffset + 26);
+        const localExtraLen = buffer.readUInt16LE(localHeaderOffset + 28);
+        const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+        const dataEnd = dataStart + compressedSize;
+        if (dataEnd > buffer.length) return null;
+        const slice = buffer.subarray(dataStart, dataEnd);
+        if (method === 0) return slice;
+        if (method === 8) return zlib.inflateRawSync(slice, { maxOutputLength: 10 * 1024 * 1024 });
+        return null;
+    }
+    return null;
+};
+
+const extractDocxText = (filePath) => {
+    const buffer = fs.readFileSync(filePath);
+    const xmlBuffer = readZipEntry(buffer, 'word/document.xml');
+    if (!xmlBuffer) return '';
+    const xml = xmlBuffer.toString('utf8')
+        .replace(/<w:tab\/>/g, '\t')
+        .replace(/<w:br[^>]*\/>/g, '\n')
+        .replace(/<\/w:p>/g, '\n')
+        .replace(/<\/w:tr>/g, '\n')
+        .replace(/<\/w:tc>/g, '\t');
+    return decodeXmlEntities(xml.replace(/<[^>]+>/g, ''))
+        .replace(/\r/g, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+        .slice(0, 100000);
+};
+
+// Best-effort text extraction for legacy binary .doc files.
+const extractLegacyDocText = (filePath) => {
+    const buffer = fs.readFileSync(filePath);
+    const asciiRuns = buffer.toString('latin1').match(/[\x20-\x7e\r\n\t]{20,}/g) || [];
+    const filtered = asciiRuns
+        .map(s => s.trim())
+        .filter(s => /[a-zA-Z]{3,}\s+[a-zA-Z]{2,}/.test(s) && !/^Root Entry|Word\.Document|Microsoft Office|Normal\.dotm|Times New Roman|Calibri/.test(s));
+    return filtered.join('\n\n').slice(0, 50000);
+};
 
 const isAdminUser = (user) => user && user.role === 'admin';
 
@@ -406,6 +513,148 @@ exports.uploadDocument = async (req, res) => {
     }
 };
 
+// @desc    Update (rename / replace) document on lead
+// @route   PUT /api/leads/:id/documents/:docId
+// @access  Private/Admin/SubAdmin
+exports.updateDocument = async (req, res) => {
+    const cleanupUploaded = () => {
+        if (req.file && req.file.path && fs.existsSync(req.file.path)) {
+            fs.unlinkSync(req.file.path);
+        }
+    };
+    try {
+        const lead = await Lead.findById(req.params.id);
+        if (!lead) { cleanupUploaded(); return res.status(404).json({ success: false, error: 'Lead not found' }); }
+        if (!canAccessLead(req.user, lead)) { cleanupUploaded(); return res.status(403).json({ success: false, error: 'Not authorized to update documents for this lead' }); }
+
+        const attachment = lead.attachments.id(req.params.docId);
+        if (!attachment) { cleanupUploaded(); return res.status(404).json({ success: false, error: 'Document not found' }); }
+
+        const oldPath = resolveAttachmentPath(attachment);
+        const targetExt = req.file
+            ? path.extname(req.file.originalname).toLowerCase()
+            : path.extname(attachment.originalName || attachment.filename || '').toLowerCase();
+
+        if (req.file) {
+            attachment.filename = req.file.filename;
+            attachment.originalName = sanitizeDisplayName(req.body.originalName || req.file.originalname, targetExt) || req.file.originalname;
+            attachment.mimeType = req.file.mimetype;
+            attachment.size = req.file.size;
+            attachment.filePath = `/uploads/leads/${req.file.filename}`;
+            attachment.uploadedAt = new Date();
+            attachment.uploadedBy = req.user.id;
+        } else if (req.body.originalName !== undefined) {
+            const nextName = sanitizeDisplayName(req.body.originalName, targetExt);
+            if (!nextName) return res.status(400).json({ success: false, error: 'Document name is required' });
+            attachment.originalName = nextName;
+        } else {
+            return res.status(400).json({ success: false, error: 'Provide a new document name or replacement file' });
+        }
+
+        await lead.save();
+        if (req.file && oldPath && oldPath !== resolveAttachmentPath(attachment) && fs.existsSync(oldPath)) {
+            fs.unlinkSync(oldPath);
+        }
+
+        res.status(200).json({ success: true, message: 'Document updated successfully', data: lead });
+    } catch (err) {
+        cleanupUploaded();
+        res.status(500).json({ success: false, error: err.message });
+    }
+};
+
+// @desc    Preview lead document inline (images, PDF, TXT)
+// @route   GET /api/leads/:id/documents/:docId/preview
+// @access  Private/Admin/SubAdmin
+exports.previewDocument = async (req, res) => {
+    try {
+        const lead = await Lead.findById(req.params.id);
+        if (!lead) return res.status(404).json({ success: false, error: 'Lead not found' });
+        if (!canAccessLead(req.user, lead)) return res.status(403).json({ success: false, error: 'Not authorized to view this document' });
+
+        const attachment = lead.attachments.id(req.params.docId);
+        if (!attachment) return res.status(404).json({ success: false, error: 'Document not found' });
+
+        const filePath = resolveAttachmentPath(attachment);
+        if (!filePath || !fs.existsSync(filePath)) return res.status(404).json({ success: false, error: 'File not found on server' });
+
+        const ext = path.extname(attachment.originalName || attachment.filename || '').toLowerCase();
+        const contentType = CONTENT_TYPES[ext] || attachment.mimeType || 'application/octet-stream';
+        const safeName = sanitizeDisplayName(attachment.originalName || attachment.filename, ext) || 'document';
+
+        res.set('Cache-Control', 'private, no-store');
+        res.set('X-Content-Type-Options', 'nosniff');
+        // Allow same-origin iframe embedding so PDFs preview cleanly inside the Drive-style viewer.
+        res.set('X-Frame-Options', 'SAMEORIGIN');
+        res.set('Content-Security-Policy', "frame-ancestors 'self'");
+        res.set('Content-Type', contentType);
+        res.set('Content-Disposition', `inline; filename="${safeName.replace(/"/g, '')}"`);
+        res.sendFile(filePath);
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+};
+
+// @desc    Extract text preview for TXT, DOCX, and DOC lead documents
+// @route   GET /api/leads/:id/documents/:docId/preview-text
+// @access  Private/Admin/SubAdmin
+exports.previewDocumentText = async (req, res) => {
+    try {
+        const lead = await Lead.findById(req.params.id);
+        if (!lead) return res.status(404).json({ success: false, error: 'Lead not found' });
+        if (!canAccessLead(req.user, lead)) return res.status(403).json({ success: false, error: 'Not authorized to view this document' });
+
+        const attachment = lead.attachments.id(req.params.docId);
+        if (!attachment) return res.status(404).json({ success: false, error: 'Document not found' });
+
+        const filePath = resolveAttachmentPath(attachment);
+        if (!filePath || !fs.existsSync(filePath)) return res.status(404).json({ success: false, error: 'File not found on server' });
+
+        const ext = path.extname(attachment.originalName || attachment.filename || '').toLowerCase();
+        let text = '';
+        if (ext === '.txt') {
+            text = fs.readFileSync(filePath, 'utf8').slice(0, 100000);
+        } else if (ext === '.docx') {
+            try { text = extractDocxText(filePath); } catch { text = ''; }
+        } else if (ext === '.doc') {
+            try { text = extractLegacyDocText(filePath); } catch { text = ''; }
+        } else {
+            return res.status(400).json({ success: false, error: 'Text preview is only available for TXT, DOC, and DOCX files' });
+        }
+
+        res.status(200).json({ success: true, data: { ext, name: attachment.originalName || attachment.filename, text } });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+};
+
+// @desc    Download lead document with its current display name
+// @route   GET /api/leads/:id/documents/:docId/download
+// @access  Private/Admin/SubAdmin
+exports.downloadDocument = async (req, res) => {
+    try {
+        const lead = await Lead.findById(req.params.id);
+        if (!lead) return res.status(404).json({ success: false, error: 'Lead not found' });
+        if (!canAccessLead(req.user, lead)) return res.status(403).json({ success: false, error: 'Not authorized to download this document' });
+
+        const attachment = lead.attachments.id(req.params.docId);
+        if (!attachment) return res.status(404).json({ success: false, error: 'Document not found' });
+
+        const filePath = resolveAttachmentPath(attachment);
+        if (!filePath || !fs.existsSync(filePath)) return res.status(404).json({ success: false, error: 'File not found on server' });
+
+        const ext = path.extname(attachment.filePath || '').toLowerCase();
+        const downloadName = sanitizeDisplayName(attachment.originalName || attachment.filename, ext) || path.basename(filePath);
+        res.set('Cache-Control', 'private, no-store');
+        res.set('X-Content-Type-Options', 'nosniff');
+        res.download(filePath, downloadName, (error) => {
+            if (error && !res.headersSent) res.status(500).json({ success: false, error: 'Failed to download document' });
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+};
+
 // @desc    Delete document from lead
 // @route   DELETE /api/leads/:id/documents/:docId
 // @access  Private/Admin/SubAdmin
@@ -437,8 +686,8 @@ exports.deleteDocument = async (req, res) => {
         }
 
         // Delete file from filesystem
-        const filePath = path.join(__dirname, '../public', attachment.filePath);
-        if (fs.existsSync(filePath)) {
+        const filePath = resolveAttachmentPath(attachment);
+        if (filePath && fs.existsSync(filePath)) {
             fs.unlinkSync(filePath);
         }
 
