@@ -8,7 +8,7 @@ const AutomationEngine = require('./automationEngine');
 
 const ensureReady = async (project, stage, session) => {
     if ((stage.items || []).some(item => !item.done)) fail(409, 'Complete the stage checklist before requesting approval');
-    if ((stage.assetRequests || []).some(asset => asset.status !== 'received')) fail(409, 'Receive the requested assets before requesting approval');
+    if ((stage.assetRequests || []).some(asset => !['received', 'approved'].includes(asset.status))) fail(409, 'Receive the requested assets before requesting approval');
     if (await Task.exists({ project: project._id, stageName: stage.name, isActive: { $ne: false }, status: { $ne: 'completed' } }).session(session)) {
         fail(409, 'Complete and review the tasks in this stage first');
     }

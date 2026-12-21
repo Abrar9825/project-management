@@ -173,7 +173,8 @@
             ...(canCreate() ? [{ href: '/leads', label: 'Leads', icon: 'leads', pages: ['leads', 'lead-detail', 'create-lead'] }, { href: '/users', label: 'People', icon: 'users', pages: ['users', 'user-detail'] }] : []),
             { href: '/documents', label: 'Documents', icon: 'documents', pages: ['documents', 'document-center'] },
             ...(state.user.role !== 'client' ? [{ href: '/audit', label: 'Audit', icon: 'tasks', pages: ['audit'] }] : []),
-            ...(isAdmin() ? [{ href: '/email-delivery', label: 'Email delivery', icon: 'documents', pages: ['email-delivery'] }] : [])
+            ...(isAdmin() ? [{ href: '/email-delivery', label: 'Email delivery', icon: 'documents', pages: ['email-delivery'] }] : []),
+            { href: '/guide', label: 'Guide', icon: 'documents', pages: ['guide'] }
         ];
         document.getElementById('main-navigation').innerHTML = navigationItems.map(item => `<a class="nav-link" href="${item.href}" ${item.pages.includes(page) ? 'aria-current="page"' : ''}>${icon(item.icon)}${item.label}</a>`).join('');
         document.getElementById('viewer-role').textContent = labels[state.user.role] || state.user.role;
@@ -713,6 +714,150 @@
         return `<pre class="prose" style="font-family:inherit;margin:0">${escapeHtml(text)}</pre>`;
     }
 
+    function renderGuide() {
+        const role = state.user?.role;
+        const emailRow = ([event, trigger, recipient]) => `<tr><td><strong>${event}</strong></td><td>${trigger}</td><td>${recipient}</td></tr>`;
+        const sectionList = items => `<div class="panel">${items.map((section, index) => `<details class="stage-row" ${index === 0 ? 'open' : ''}><summary><span class="stage-title"><span class="stage-number">${index + 1}</span><strong>${escapeHtml(section.title)}</strong></span>${icon('arrow')}</summary><div class="stage-content">${section.body}</div></details>`).join('')}</div>`;
+
+        if (role === 'client') {
+            const clientSections = [
+                {
+                    title: 'Welcome to your Client Portal',
+                    body: '<p class="prose">Open your project from <strong>Projects</strong> to see everything organized cleanly into tabs: <strong>Overview, Stages, Requests, Assets, Meetings, and Documents</strong>. Your progress bar and target delivery date always stay at the top.</p>'
+                },
+                {
+                    title: 'Overview & Team Updates',
+                    body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li>Shows the current active stage shared by your project team.</li><li>Shows the latest progress update and earlier updates published for you.</li></ul>'
+                },
+                {
+                    title: 'Stages (What happens when a stage is shared or completed)',
+                    body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li><strong>Shared stage:</strong> Once your team clicks <em>Share stage</em>, it appears in your <strong>Stages</strong> tab with status, completion %, and deadline.</li><li><strong>Stage completed:</strong> When your project Admin gives final approval, the stage turns <strong>Done</strong>, you receive a <strong>Stage completed email</strong>, and the next stage moves to <strong>In progress</strong>.</li></ul>'
+                },
+                {
+                    title: 'Assets (Upload, Review & Re-upload)',
+                    body: table(['Status', 'What it means', 'What you do'], [
+                        ['Pending', 'Your team requested a file or content from you.', 'Click Upload and submit your file (PDF, image, DOC, DOCX, TXT up to 10 MB).'],
+                        ['Under review', 'Your file is uploaded and our team is checking it.', 'No action needed — we will email you once reviewed.'],
+                        ['Done', 'Your file is approved by the team.', 'Complete! No further action needed.'],
+                        ['Re-upload needed', 'The team requested changes (note shown under the title).', 'Read the note and click Re-upload to send the updated file.']
+                    ].map(([s, m, a]) => `<tr><td><strong>${s}</strong></td><td>${m}</td><td>${a}</td></tr>`)) + '<p class="muted" style="margin-top:12px">Files shared by your team appear right below under <strong>Files shared with you</strong>.</p>'
+                },
+                {
+                    title: 'Requests & Feedback',
+                    body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li>Click <strong>New request</strong> in the <strong>Requests</strong> tab to send feedback or ask for anything.</li><li>If the project team assigns a request to you, you can click <strong>Start</strong> and <strong>Complete</strong> once done.</li></ul>'
+                },
+                {
+                    title: 'Meetings & Shared Documents',
+                    body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li><strong>Meetings:</strong> Only meetings you are invited to appear here with the join link.</li><li><strong>Documents:</strong> Approved documents shared with you appear here in read-only mode.</li></ul>'
+                },
+                {
+                    title: 'When you will receive an email',
+                    body: table(['Event', 'When it happens', 'Recipient'], [
+                        ['Portal ready / Setup link', 'When your project account is created or linked.', 'You'],
+                        ['Asset requested', 'When the team asks you for a file, logo, content, or keys.', 'You'],
+                        ['Asset under review', 'When the team marks your uploaded file as under review.', 'You'],
+                        ['Asset approved (Done)', 'When your submitted asset is approved.', 'You'],
+                        ['Re-upload needed', 'When the team requests changes on an asset (includes note).', 'You'],
+                        ['Stage completed', 'When a stage gets final Admin approval.', 'You'],
+                        ['Document shared', 'When an approved document is shared with you.', 'You'],
+                        ['Meeting invite / update / cancel', 'When a meeting is scheduled, updated, or cancelled (includes calendar .ics).', 'You'],
+                        ['Request from team', 'When the project team needs your input on a request.', 'You'],
+                        ['Payment reminder', 'Automated daily check (09:00) for overdue milestones.', 'You']
+                    ].map(emailRow))
+                }
+            ];
+            main.innerHTML = heading('Client guide', 'Everything you can do in your portal and exactly when you will receive emails.') + sectionList(clientSections);
+            return;
+        }
+
+        if (role === 'developer') {
+            const devSections = [
+                {
+                    title: 'My Work & Tasks',
+                    body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li>Open <strong>My work</strong> to see tasks assigned to you across active projects.</li><li>Use <strong>Board</strong> (drag & drop), <strong>List</strong>, <strong>Calendar</strong>, or <strong>Completed history</strong>.</li><li><strong>Status flow:</strong> Pending → In progress → In review. Once reviewed, your PM/Admin marks it <strong>Done</strong>.</li><li>Completed tasks stay visible for 24 hours, then move to Completed history.</li></ul>'
+                },
+                {
+                    title: 'Time Logs & Team Files',
+                    body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li>Open any assigned task and click <strong>Log time</strong> to record your hours.</li><li>Upload shared work files under <strong>Project → Assets → Team files</strong>.</li></ul>'
+                },
+                {
+                    title: 'When you will receive an email',
+                    body: table(['Event', 'When it happens', 'Recipient'], [
+                        ['Account setup', 'When Admin creates your account (48h link).', 'You'],
+                        ['Task assigned', 'When a task is created or reassigned to you.', 'You'],
+                        ['Meeting invite / update / cancel', 'When you are added to a project meeting (with .ics calendar file).', 'You'],
+                        ['Payout recorded', 'When Admin records a developer payout (shows amount & project total).', 'You']
+                    ].map(emailRow))
+                }
+            ];
+            main.innerHTML = heading('Developer guide', 'Your daily task workflow, time logging, and email notifications.') + sectionList(devSections);
+            return;
+        }
+
+        const sections = [
+            {
+                title: 'Roles & Permissions',
+                body: table(['Role', 'What they can do'], [
+                    ['Admin', 'Full access: Leads, People, Projects, Payments, Stage Final Approval, Email Delivery, Legacy Archive, Audit Trail, Approve & Share Documents.'],
+                    ['SubAdmin (PM)', 'Manage assigned/created projects, own Leads, Tasks, Stages (Submit & Review), Assets, Team files, Meetings, Client Updates, Draft Documents.'],
+                    ['Developer', 'View assigned projects, work on own Tasks (My work), log time, upload team files, view meetings & audit for permitted projects.'],
+                    ['Client', 'Clean tab-wise Client Portal: Overview, shared Stages, Requests & Feedback, Assets (upload/re-upload + shared files), Meetings, Shared Documents.']
+                ].map(([r, desc]) => `<tr><td><strong>${r}</strong></td><td>${desc}</td></tr>`))
+            },
+            {
+                title: 'Complete Email Notification Map (Every Section)',
+                body: table(['Event', 'Trigger / Condition', 'Email sent to'], [
+                    ['New account setup', 'Admin creates a user or binds a new client to a project.', 'User / Client (48h link)'],
+                    ['Project created', 'New project is created with client email enabled.', 'Client'],
+                    ['Task assigned', 'Task is created with an assignee or reassigned.', 'Assignee (Developer / PM)'],
+                    ['Asset requested', 'Admin/PM creates an asset request (even on internal stages).', 'Client'],
+                    ['Asset uploaded', 'Client uploads a requested file.', 'Project Creator & PMs'],
+                    ['Asset under review', 'Admin/PM sets asset status to Under review.', 'Client'],
+                    ['Asset approved (Done)', 'Admin/PM marks asset as Done (Approved).', 'Client'],
+                    ['Asset re-upload needed', 'Admin/PM marks asset as Re-upload needed (includes note).', 'Client'],
+                    ['Stage completed', 'Admin gives final approval to a stage.', 'Client'],
+                    ['Document shared', 'Admin shares an approved document with client.', 'Client'],
+                    ['Meeting scheduled / updated / cancelled', 'Meeting saved (attaches .ics calendar invitation).', 'Invited team & Client'],
+                    ['Client request', 'Admin sends input request or client submits feedback.', 'Client / Team'],
+                    ['Developer payout', 'Admin records a payout in Dev Pay.', 'Developer'],
+                    ['Payment reminder', 'Automated daily check at 09:00 for overdue milestones.', 'Client']
+                ].map(emailRow))
+            },
+            {
+                title: 'Leads & Google Drive-style Documents',
+                body: '<p class="prose">Track opportunities from first conversation to project kickoff. Open any lead to manage uploaded documents.</p><ul style="margin:12px 0 0;padding-left:20px;line-height:1.9"><li><strong>Allowed files:</strong> Images (JPG, PNG, GIF, WEBP), PDF, DOC, DOCX, TXT (up to 5 MB each).</li><li><strong>Live Preview:</strong> Full-screen Google Drive-style viewer with image zoom (25%–300%), embedded PDF iframe, paper view for TXT/DOCX/DOC, and Prev/Next keyboard shortcuts (← → Esc).</li><li><strong>Edit / Rename / Replace:</strong> Rename display name or replace the file (old file is cleaned up). Download preserves renamed filename.</li><li><strong>Convert to Project:</strong> Creates one linked project with lead details pre-filled.</li></ul>'
+            },
+            {
+                title: 'Tasks & Board Flow',
+                body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li><strong>4 columns:</strong> Pending → In progress → In review → Done (Completed). Legacy <code>blocked</code> status removed.</li><li><strong>Allowed moves:</strong> Pending → In progress; In progress → Pending / In review / Done; In review → In progress / Done; Done → In progress (PM/Admin only).</li><li><strong>Responsive filters:</strong> Search, Assigned to / Created by, person & status filters, Board (drag & drop), List, Calendar, and Completed history.</li><li><strong>24-hour rule:</strong> Completed tasks stay on the active board for 24 hours, then move automatically to Completed history.</li><li><strong>No approved-stage lock:</strong> Tasks can be created, edited, and moved even on approved stages (only archived projects are read-only).</li></ul>'
+            },
+            {
+                title: 'Stages & Approval Workflow',
+                body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li><strong>Client visibility:</strong> Stages start as <em>Internal only</em>. Click <strong>Share stage</strong> in Project → Stages to show it on the Client Portal.</li><li><strong>3 checks before Submit for review:</strong> (1) All checklist items checked, (2) All requested assets in <em>Under review</em> or <em>Done</em>, (3) All stage tasks completed.</li><li><strong>3-step approval:</strong> SubAdmin/Admin submits & reviews → <strong>Admin only</strong> gives Final approval (stage becomes Done, next stage starts, Client receives completion email).</li></ul>'
+            },
+            {
+                title: 'Assets, Documents, Payments & People',
+                body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li><strong>Team files:</strong> Upload under Project → Assets with visibility (Project managers / Project team / Team and client).</li><li><strong>Client asset requests:</strong> Request → Client uploads → PM/Admin reviews (Under review / Done / Re-upload needed).</li><li><strong>Documents:</strong> Draft → Admin approves → Admin shares with client. Editing resets approval.</li><li><strong>Payments (Admin):</strong> Client Pay schedules & receipts, Dev Pay payouts, immutable Financial Audit history.</li><li><strong>People & Auth:</strong> New users receive a 48h setup link; first login requires password change; logout revokes all sessions.</li></ul>'
+            },
+            {
+                title: 'Client Portal View',
+                body: '<p class="prose">Clients see a clean tab-wise portal: <strong>Overview</strong> (current work + team updates), <strong>Stages</strong> (shared stages & progress), <strong>Requests</strong> (requests & feedback + New request), <strong>Assets</strong> (all requested assets with live status + shared files), <strong>Meetings</strong> (invited meetings), and <strong>Documents</strong> (shared read-only docs).</p>'
+            },
+            {
+                title: 'Email Delivery & Troubleshooting',
+                body: table(['Issue', 'Cause & Fix'], [
+                    ['"Delivery is paused" banner', 'Running npm run dev loads config/development.js which forces EMAIL_DELIVERY_ENABLED=false. Run npm start locally or enable it on live server.'],
+                    ['EAUTH on mail jobs', 'Server used old EMAIL_USER/EMAIL_PASS or was not restarted after .env change. Update env vars and restart/redeploy.'],
+                    ['403 on logout / POST locally', '.env has NODE_ENV=production. Use NODE_ENV=development locally, restart npm start, and open http://localhost:1000 or http://127.0.0.1:1000.'],
+                    ['Pending → Completed blocked', 'Strict task flow requires Pending → In progress → Done.'],
+                    ['Client cannot see a stage', 'Admin must click Share stage inside Project → Stages.'],
+                    ['Backend edits not showing', 'Restart the Node server (Ctrl + C → npm start).']
+                ].map(([issue, fix]) => `<tr><td><strong>${issue}</strong></td><td>${fix}</td></tr>`))
+            }
+        ];
+        main.innerHTML = heading('Workspace guide', 'Complete role-based reference for every module, workflow, email trigger, and troubleshooting step.') + sectionList(sections);
+    }
+
     async function renderEmailDelivery() {
         if (!isAdmin()) throw new Error('Email delivery is available to admins only');
         const result = await request('/notifications/mail');
@@ -1169,6 +1314,7 @@
         else if (['leads', 'lead-detail', 'create-lead'].includes(page)) await renderLeadsPage();
         else if (['documents', 'document-center'].includes(page)) await renderDocuments();
         else if (page === 'email-delivery') await renderEmailDelivery();
+        else if (page === 'guide') renderGuide();
         else throw new Error('This workspace page is not available');
     }
 

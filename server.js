@@ -82,7 +82,7 @@ for (const [route, moduleName] of Object.entries(routers)) {
 
 app.get('/', (req, res) => res.redirect('/login'));
 const viewNames = ['login', 'forgot-password', 'reset-password', 'my-work', 'projects', 'add-project', 'project-detail', 'users', 'user-detail', 'profile',
-    'client-panel', 'documents', 'document-center', 'client-portal', 'leads', 'create-lead', 'lead-detail', 'email-delivery', 'dashboard', 'audit', 'legacy-archive'];
+    'client-panel', 'documents', 'document-center', 'client-portal', 'leads', 'create-lead', 'lead-detail', 'email-delivery', 'dashboard', 'audit', 'legacy-archive', 'guide'];
 for (const viewName of viewNames) app.get('/' + viewName, (req, res) => res.render('workspace', { page: viewName, timezone: process.env.APP_TIMEZONE || 'Asia/Kolkata' }));
 app.get('/history', (req, res) => res.redirect('/audit' + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '')));
 app.get('/create-order', (req, res) => res.redirect('/add-project'));
