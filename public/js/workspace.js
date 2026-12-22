@@ -27,6 +27,24 @@
     };
     const draftActions = (email, phone, subject, message) => `<span class="actions contact-actions"><a class="button small" href="mailto:${encodeURIComponent(email || '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}" aria-label="Draft email" title="Draft email">${icon('mail')}<span>Email</span></a><a class="button small" href="${escapeHtml(whatsappLink(phone, message))}" target="_blank" rel="noopener noreferrer" aria-label="Draft WhatsApp message" title="Draft WhatsApp message">${icon('whatsapp')}<span>WhatsApp</span></a></span>`;
     const whatsappAction = (phone, message) => `<a class="button small" href="${escapeHtml(whatsappLink(phone, message))}" target="_blank" rel="noopener noreferrer" aria-label="Draft WhatsApp message" title="Draft WhatsApp message">${icon('whatsapp')}<span>WhatsApp</span></a>`;
+    const gcalStamp = value => new Date(value).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+    const googleCalendarUrl = ({ title, start, durationMinutes = 30, details = '', location = '' }) => {
+        const startDate = new Date(start);
+        if (!start || Number.isNaN(startDate.getTime())) return '';
+        const endDate = new Date(startDate.getTime() + Math.max(5, Number(durationMinutes) || 30) * 60000);
+        const params = new URLSearchParams({
+            action: 'TEMPLATE',
+            text: String(title || 'Project event'),
+            dates: `${gcalStamp(startDate)}/${gcalStamp(endDate)}`,
+            details: String(details || ''),
+            ...(location ? { location: String(location) } : {})
+        });
+        return `https://calendar.google.com/calendar/render?${params.toString()}`;
+    };
+    const googleCalendarAction = (event, label = 'Add to Google Calendar', compact = false) => {
+        const href = googleCalendarUrl(event);
+        return href ? `<a class="button small${compact ? ' icon-action' : ''}" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${icon('calendar')}${compact ? '' : `<span>${escapeHtml(label)}</span>`}</a>` : '';
+    };
     const initials = name => String(name || 'User').trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
     const isAdmin = () => state.user?.role === 'admin';
     const isManager = () => !!state.project?.capabilities?.manageTasks;
@@ -81,6 +99,7 @@
         eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
         'eye-off': '<path d="m3 3 18 18M10.6 5.1 12 5c6 0 10 7 10 7s-1 1.8-3 3.7M6.3 6.3A23 23 0 0 0 2 12s4 7 10 7a12 12 0 0 0 5.7-1.5M10 10a3 3 0 0 0 4 4"/>',
         mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 7 9-7"/>',
+        calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
         whatsapp: '<path d="M20 11.5a8 8 0 0 1-11.7 7.1L4 20l1.4-4.3A8 8 0 1 1 20 11.5Z"/><path d="M9 9c.5 2.1 2.2 3.8 4.3 4.4l1.4-.9 1.3 1.3c-.6 1.4-1.9 1.7-3.5 1.2-2.5-.8-4.5-2.7-5.3-5.1-.5-1.6-.2-2.9 1.2-3.5L9.7 8 9 9Z"/>'
     };
     const icon = name => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.empty}</svg>`;
@@ -200,12 +219,24 @@
         return projects.map(project => `<tr><td class="primary-cell"><a href="/project-detail?id=${encodeURIComponent(getId(project))}">${escapeHtml(project.name)}</a><small>${escapeHtml(project.client)}</small></td><td>${badge(project.isActive === false ? 'archived' : project.mode)}</td><td>${badge(project.priority)}</td><td><span>${Number(project.progress) || 0}%</span>${progress(project.progress)}</td><td>${escapeHtml(project.currentStage || 'Requirement')}</td><td class="nowrap">${date(project.dueDate)}</td><td>${(project.team || []).length} members</td></tr>`);
     }
 
+    const paginationBar = (meta, action, noun) => (!meta || meta.pages <= 1) ? '' :
+        `<div class="toolbar pagination"><span class="muted">${meta.total} ${escapeHtml(noun)} · Page ${meta.page} of ${meta.pages}</span><div class="actions">${button('Previous', action, `data-page="${meta.page - 1}" ${meta.page <= 1 ? 'disabled' : ''}`)}${button('Next', action, `data-page="${meta.page + 1}" ${meta.page >= meta.pages ? 'disabled' : ''}`)}</div></div>`;
+    async function loadProjectsPage(pageNumber = 1) {
+        const params = new URLSearchParams({ page: String(pageNumber), limit: '25' });
+        if (state.status === 'archived') params.set('archived', 'true');
+        const result = await request('/projects?' + params.toString());
+        state.projects = result.data;
+        state.projectsMeta = { page: result.page || 1, pages: result.pages || 1, total: result.total ?? result.data.length };
+        renderProjects();
+    }
     function renderProjects() {
         const projects = state.projects.filter(project => (!state.search || `${project.name} ${project.client}`.toLowerCase().includes(state.search.toLowerCase())) && (!state.status || (state.status === 'archived' ? project.isActive === false : project.mode === state.status)));
+        const meta = state.projectsMeta || { page: 1, pages: 1, total: projects.length };
         main.innerHTML = heading(state.user.role === 'client' ? 'Client portal' : 'Projects', state.user.role === 'client' ? 'Follow the latest progress across your projects.' : 'Plan, track and deliver work with your team.', (isAdmin() ? '<a class="button" href="/legacy-archive">Legacy records</a>' : '') + (canCreate() ? '<a class="button primary" href="/add-project">' + icon('plus') + 'Create project</a>' : '')) +
             `<div class="metrics">${metric('Active projects', state.projects.filter(project => project.mode === 'active').length)}${metric('In progress', state.projects.filter(project => project.progress > 0 && project.progress < 100).length)}${metric('Delivered', state.projects.filter(project => project.progress === 100).length)}${metric('Needs attention', state.projects.filter(project => project.mode === 'paused' || project.status === 'danger').length)}</div>` +
-            `<div class="toolbar"><div class="toolbar-start"><input type="search" class="search-input" id="project-search" placeholder="Search projects or clients" aria-label="Search projects" value="${escapeHtml(state.search)}"><select id="project-status" aria-label="Project status">${options(['active', 'paused', ...(isAdmin() ? ['archived'] : [])], state.status, 'All active projects')}</select></div><span class="muted">${projects.length} projects</span></div>` +
-            table(state.user.role === 'client' ? ['Project', 'Status', 'Progress', 'Current stage', 'Due date'] : ['Project', 'Status', 'Priority', 'Progress', 'Current stage', 'Due date', 'Team'], projectRows(projects), 'No projects found', canCreate() ? 'Create a project to organize your team and start planning work.' : 'Projects assigned to you will appear here.');
+            `<div class="toolbar"><div class="toolbar-start"><input type="search" class="search-input" id="project-search" placeholder="Search projects or clients" aria-label="Search projects" value="${escapeHtml(state.search)}"><select id="project-status" aria-label="Project status">${options(['active', 'paused', ...(isAdmin() ? ['archived'] : [])], state.status, 'All active projects')}</select></div><span class="muted">${projects.length} of ${meta.total} projects</span></div>` +
+            table(state.user.role === 'client' ? ['Project', 'Status', 'Progress', 'Current stage', 'Due date'] : ['Project', 'Status', 'Priority', 'Progress', 'Current stage', 'Due date', 'Team'], projectRows(projects), 'No projects found', canCreate() ? 'Create a project to organize your team and start planning work.' : 'Projects assigned to you will appear here.') +
+            paginationBar(meta, 'projects-page', 'projects');
     }
 
 
@@ -258,7 +289,7 @@
             { id: 'status', label: 'Status' }, { id: 'meetings', label: 'Meetings' }, { id: 'assets', label: 'Assets' },
             ...(isManager() ? [{ id: 'client-updates', label: 'Client updates' }] : []), { id: 'team', label: 'Team' }];
         if (!projectTabs.some(tab => tab.id === state.tab)) state.tab = 'overview';
-        main.innerHTML = heading(project.name, `${project.client} · ${labels[project.type] || project.type} project`, `${badge(project.isActive === false ? 'archived' : project.mode)}${isManager() ? (project.clientAccess?.enabled ? button('Copy client portal link', 'copy-client-link') : '') + button('Edit project', 'edit-project') : ''}${isAdmin() ? button(project.isActive === false ? 'Restore project' : 'Delete / archive', project.isActive === false ? 'restore-project' : 'archive-project', '', project.isActive === false ? '' : 'danger') : ''}`, project.name) +
+        main.innerHTML = heading(project.name, `${project.client} · ${labels[project.type] || project.type} project`, `${badge(project.isActive === false ? 'archived' : project.mode)}${isManager() ? (project.clientAccess?.enabled ? button('Copy client portal link', 'copy-client-link') : button('Link client portal', 'edit-project')) + button('Edit project', 'edit-project') : ''}${isAdmin() ? button(project.isActive === false ? 'Restore project' : 'Delete / archive', project.isActive === false ? 'restore-project' : 'archive-project', '', project.isActive === false ? '' : 'danger') : ''}`, project.name) +
             `<div class="tabs" role="tablist" aria-label="Project sections">${projectTabs.map(tab => `<button class="tab" id="tab-${tab.id}" role="tab" aria-controls="project-panel" aria-selected="${state.tab === tab.id}" tabindex="${state.tab === tab.id ? '0' : '-1'}" data-action="project-tab" data-tab="${tab.id}">${tab.label}</button>`).join('')}</div><section id="project-panel" role="tabpanel" aria-labelledby="tab-${state.tab}" tabindex="0"></section>`;
         if (query.get('clientInvite') === 'queued') main.querySelector('.page-heading')?.insertAdjacentHTML('afterend', '<div class="notice" role="status">Client access is ready. The invitation email has been queued. An Admin can check its status in Email delivery.</div>');
         const content = document.getElementById('project-panel');
@@ -368,13 +399,27 @@
         openDialog(task.title, `<div class="inline" style="margin-bottom:20px">${badge(task.status)}${badge(task.priority)}</div><p class="prose">${escapeHtml(task.description || 'No description provided.')}</p><dl class="detail-list" style="margin:24px 0">${detail('Assignee', person(task.assigneeName))}${detail('Project', `<a href="/project-detail?id=${escapeHtml(getId(task.project))}">${escapeHtml(task.projectName || task.project?.name || state.project?.name)}</a>`)}${detail('Created by', escapeHtml(task.createdBy?.name || 'Project team'))}${detail('Created', dateTime(task.createdAt))}${detail('Discipline', escapeHtml(task.role))}${detail('Stage', escapeHtml(task.stageName || 'Not set'))}${detail('Deadline', date(task.deadline))}${detail('Time logged', `${(Number(task.timeSpent || 0) / 3600).toFixed(1)} hours`)}</dl><div class="actions">${actions}</div>`, null);
         if (writable && (ownsTask || isManager()) && task.status !== 'completed') dialog.querySelector('.actions').insertAdjacentHTML('beforeend', button('Change status', 'task-status-change', `data-id="${getId(task)}"`));
         if (ownsTask) dialog.querySelector('.actions').insertAdjacentHTML('beforeend', button('Log time', 'log-time', `data-id="${getId(task)}"`));
+        if (task.deadline) dialog.querySelector('.actions').insertAdjacentHTML('beforeend', googleCalendarAction({ title: `Task deadline: ${task.title}`, start: task.deadline, durationMinutes: 30, details: `Project: ${task.projectName || task.project?.name || state.project?.name || ''}\n${task.description || ''}` }, 'Google Calendar'));
     }
 
     function renderStages(content) {
-        content.innerHTML = `<div class="toolbar"><p class="muted">Track delivery from requirements to handover. Completion requires review and approval.</p></div><div class="panel">${(state.project.stages || []).map((stage, index) => {
+        const stages = state.project.stages || [];
+        if (!(state.openStages instanceof Set)) state.openStages = new Set(stages[0] ? [getId(stages[0])] : []);
+        const completedCount = stages.filter(stage => stage.status === 'completed').length;
+        const sharedCount = stages.filter(stage => stage.clientVisible).length;
+        const strip = `<div class="stage-strip" aria-label="Stage overview">${stages.map((stage, index) => {
+            const cls = stage.status === 'completed' ? 'done' : ['in-progress', 'active', 'review', 'waiting-client'].includes(stage.status) ? 'active' : '';
+            return `<div class="stage-pill ${cls}"><span class="stage-pill-num">${stage.status === 'completed' ? '✓' : index + 1}</span><span>${escapeHtml(stage.name)}</span></div>`;
+        }).join('')}</div>`;
+        content.innerHTML = `<div class="toolbar"><p class="muted">${completedCount}/${stages.length} stages done · ${sharedCount} shared with client. Click any stage to update checklist, links, or visibility.</p></div>${strip}<div class="panel">${stages.map((stage, index) => {
+            const stageId = getId(stage);
             const workflow = stage.approvalWorkflow || {};
-            const controls = isManager() ? `${!stage.approved ? button('Edit stage', 'edit-stage', `data-stage="${getId(stage)}"`, 'small') : ''}${!stage.approved ? button('Submit for review', 'stage-workflow', `data-stage="${getId(stage)}" data-step="submit-approval"`, 'small') : ''}${workflow.submittedAt && !stage.approved ? button('Review', 'stage-review', `data-stage="${getId(stage)}" data-step="subadmin-review"`, 'small') : ''}${isAdmin() && workflow.subadminReview?.status === 'approved' && !stage.approved ? button('Final approval', 'stage-review', `data-stage="${getId(stage)}" data-step="admin-approve"`, 'small primary') : ''}` : '';
-            return `<details class="stage-row" ${index === 0 ? 'open' : ''}><summary><span class="stage-title"><span class="stage-number">${index + 1}</span><span><strong>${escapeHtml(stage.name)}</strong><small style="display:block">${date(stage.deadline)} · ${(stage.items || []).filter(item => item.done).length}/${(stage.items || []).length} checklist items</small></span></span><span class="inline">${badge(stage.status)}${icon('arrow')}</span></summary><div class="stage-content"><p class="prose">${escapeHtml(stage.summary || 'Add a summary, checklist and delivery links to keep everyone aligned.')}</p><div class="checklist">${(stage.items || []).map(item => `<label><input type="checkbox" data-stage="${getId(stage)}" data-item="${getId(item)}" data-checklist="true" ${item.done ? 'checked' : ''} ${!isManager() || stage.approved ? 'disabled' : ''}><span>${escapeHtml(item.text)}</span></label>`).join('')}</div><dl class="detail-list">${[['Figma', stage.figmaUrl], ['Requirements', stage.requirementDocUrl], ['Repository', stage.repoUrl], ['Preview', stage.liveUrl], ['Client preview', stage.clientLiveUrl], ['Domain', stage.domainUrl]].filter(([, value]) => value).map(([label, value]) => detail(label, safeLink(value))).join('')}${workflow.submittedAt ? detail('Review', `${badge(workflow.subadminReview?.status || 'pending')} <small>${escapeHtml(workflow.subadminReview?.comment || '')}</small>`) : ''}${isAdmin() ? detail('Client visibility', stage.clientVisible ? 'Shared with client' : 'Internal only') : ''}</dl><div class="actions" style="margin-top:20px">${controls}${isAdmin() && state.project.isActive !== false ? button(stage.clientVisible ? 'Make internal' : 'Share stage', 'stage-visibility', `data-stage="${getId(stage)}"`, 'small') : ''}</div></div></details>`;
+            const totalItems = (stage.items || []).length;
+            const doneItems = (stage.items || []).filter(item => item.done).length;
+            const pct = totalItems ? Math.round((doneItems / totalItems) * 100) : (stage.status === 'completed' ? 100 : 0);
+            const meta = [stage.deadline ? date(stage.deadline) : '', totalItems ? `${doneItems}/${totalItems} checklist (${pct}%)` : 'No checklist'].filter(Boolean).join(' · ');
+            const controls = isManager() ? `${!stage.approved ? button('Edit stage', 'edit-stage', `data-stage="${stageId}"`, 'small') : ''}${!stage.approved ? button('Submit for review', 'stage-workflow', `data-stage="${stageId}" data-step="submit-approval"`, 'small') : ''}${workflow.submittedAt && !stage.approved ? button('Review', 'stage-review', `data-stage="${stageId}" data-step="subadmin-review"`, 'small') : ''}${isAdmin() && workflow.subadminReview?.status === 'approved' && !stage.approved ? button('Final approval', 'stage-review', `data-stage="${stageId}" data-step="admin-approve"`, 'small primary') : ''}` : '';
+            return `<details class="stage-row" data-stage-id="${stageId}" ${state.openStages.has(stageId) ? 'open' : ''}><summary><span class="stage-title"><span class="stage-number ${stage.status === 'completed' ? 'done' : ''}">${stage.status === 'completed' ? '✓' : index + 1}</span><span><strong>${escapeHtml(stage.name)}</strong><small style="display:block">${escapeHtml(meta)}</small></span></span><span class="inline">${isAdmin() ? `<span class="badge ${stage.clientVisible ? 'blue' : ''}">${stage.clientVisible ? 'Shared' : 'Internal'}</span>` : ''}${badge(stage.status)}${icon('arrow')}</span></summary><div class="stage-content">${totalItems ? `<div class="progress" style="margin:0 0 14px" aria-label="${escapeHtml(stage.name)} checklist progress"><span style="width:${pct}%"></span></div>` : ''}<p class="prose">${escapeHtml(stage.summary || 'Add a summary, checklist and delivery links to keep everyone aligned.')}</p><div class="checklist">${(stage.items || []).map(item => `<label><input type="checkbox" data-stage="${stageId}" data-item="${getId(item)}" data-checklist="true" ${item.done ? 'checked' : ''} ${!isManager() || stage.approved ? 'disabled' : ''}><span>${escapeHtml(item.text)}</span></label>`).join('')}</div><dl class="detail-list">${[['Figma', stage.figmaUrl], ['Requirements', stage.requirementDocUrl], ['Repository', stage.repoUrl], ['Preview', stage.liveUrl], ['Client preview', stage.clientLiveUrl], ['Domain', stage.domainUrl]].filter(([, value]) => value).map(([label, value]) => detail(label, safeLink(value))).join('')}${workflow.submittedAt ? detail('Review', `${badge(workflow.subadminReview?.status || 'pending')} <small>${escapeHtml(workflow.subadminReview?.comment || '')}</small>`) : ''}</dl><div class="actions" style="margin-top:20px">${controls}${isAdmin() && state.project.isActive !== false ? button(stage.clientVisible ? 'Make internal' : 'Share stage', 'stage-visibility', `data-stage="${stageId}"`, stage.clientVisible ? 'small' : 'small primary') : ''}</div></div></details>`;
         }).join('')}</div>`;
     }
 
@@ -397,7 +442,13 @@
 
     async function renderMeetings(content) {
         state.meetings = (await request('/meetings/project/' + getId(state.project))).data;
-        content.innerHTML = `<div class="toolbar"><p class="muted">Times are shown in your local timezone. Invites use Asia/Kolkata.</p>${isManager() ? button('Schedule meeting', 'new-meeting', '', 'primary') : ''}</div>` + table(['Meeting', 'When', 'Duration', 'Attendees', 'Status', 'Actions'], state.meetings.map(meeting => `<tr><td class="primary-cell"><strong>${escapeHtml(meeting.title)}</strong><small>${escapeHtml(meeting.stage || meeting.type)}</small></td><td class="nowrap">${dateTime(meeting.scheduledAt)}</td><td>${Number(meeting.duration)} min</td><td>${(meeting.attendees || []).length} people</td><td>${badge(meeting.status)}</td><td><div class="actions">${meeting.meetingLink && meeting.status !== 'cancelled' ? safeLink(meeting.meetingLink, 'Join') : ''}${whatsappAction(state.project.clientAccess?.clientPhone, `Meeting: ${meeting.title}\nProject: ${state.project.name}\nWhen: ${dateTime(meeting.scheduledAt)}\nAgenda: ${meeting.agenda || 'Discussion'}${meeting.meetingLink ? '\nJoin: ' + meeting.meetingLink : ''}`)}${isManager() ? button('Edit', 'edit-meeting', `data-id="${getId(meeting)}"`, 'small') : ''}${isManager() && meeting.status !== 'cancelled' ? button('Cancel', 'cancel-meeting', `data-id="${getId(meeting)}"`, 'small ghost') : ''}</div></td></tr>`), 'No meetings scheduled', 'Schedule a discussion with an agenda and email invitations for attendees.');
+        content.innerHTML = `<div class="toolbar"><p class="muted">Times are shown in your local timezone. Invites use Asia/Kolkata.</p>${isManager() ? button('Schedule meeting', 'new-meeting', '', 'primary') : ''}</div>` + table(['Meeting', 'When', 'Duration', 'Attendees', 'Status', 'Actions'], state.meetings.map(meeting => {
+            let joinBtn = '';
+            if (meeting.meetingLink && meeting.status !== 'cancelled') {
+                try { const u = new URL(meeting.meetingLink, location.origin); if (['http:', 'https:'].includes(u.protocol) && !u.username && !u.password) joinBtn = `<a class="button small primary" href="${escapeHtml(u.href)}" target="_blank" rel="noopener noreferrer">Join</a>`; } catch {}
+            }
+            return `<tr><td class="primary-cell"><strong>${escapeHtml(meeting.title)}</strong><small>${escapeHtml(meeting.stage || meeting.type)}</small></td><td class="nowrap">${dateTime(meeting.scheduledAt)}</td><td>${Number(meeting.duration)} min</td><td>${(meeting.attendees || []).length} people</td><td>${badge(meeting.status)}</td><td><div class="actions meeting-actions">${joinBtn}${meeting.status !== 'cancelled' ? googleCalendarAction({ title: meeting.title, start: meeting.scheduledAt, durationMinutes: meeting.duration, details: `Project: ${state.project.name}\n${meeting.agenda || ''}`, location: meeting.meetingLink || '' }, 'Add to Google Calendar', true) : ''}${whatsappAction(state.project.clientAccess?.clientPhone, `Meeting: ${meeting.title}\nProject: ${state.project.name}\nWhen: ${dateTime(meeting.scheduledAt)}\nAgenda: ${meeting.agenda || 'Discussion'}${meeting.meetingLink ? '\nJoin: ' + meeting.meetingLink : ''}`)}${isManager() ? button('Edit', 'edit-meeting', `data-id="${getId(meeting)}"`, 'small') : ''}${isManager() && meeting.status !== 'cancelled' ? button('Cancel', 'cancel-meeting', `data-id="${getId(meeting)}"`, 'small ghost') : ''}</div></td></tr>`;
+        }), 'No meetings scheduled', 'Schedule a discussion with an agenda and email invitations for attendees.');
     }
 
     const assetStatusBadge = status => {
@@ -416,9 +467,13 @@
         content.innerHTML = `<div class="stack asset-sections"><section><div class="toolbar"><div><h2>Team files</h2><p class="muted">Files uploaded by your project team. Visibility is set when uploading.</p></div>${state.project.isActive !== false ? button('Upload file', 'upload-team-file', '', 'primary') : ''}</div>${table(['File', 'Uploaded by', 'Visible to', 'Added', 'Actions'], teamFiles.map(file => `<tr><td class="primary-cell">${safeLink(file.fileUrl, file.title)}<small>${escapeHtml(file.note || file.fileName)}</small></td><td>${escapeHtml(file.uploadedByName)}</td><td>${escapeHtml(file.visibility === 'managers' ? 'Project managers' : file.visibility === 'client' ? 'Team and client' : 'Project team')}</td><td>${date(file.createdAt)}</td><td>${isManager() || getId(file.uploadedBy) === getId(state.user) ? button('Remove', 'delete-team-file', `data-id="${getId(file)}"`, 'small ghost') : '—'}</td></tr>`), 'No team files yet', 'Upload a file to keep project work together.')}</section><section><div class="toolbar"><div><h2>Client asset requests</h2><p class="muted">Files requested from the client and their review status.</p></div>${isManager() ? button('Request from client', 'new-asset') : ''}</div>${table(['Asset', 'Stage', 'Status', 'File', 'Requested', 'Actions'], assets.map(asset => `<tr><td class="primary-cell"><strong>${escapeHtml(asset.label)}</strong><small>${escapeHtml(asset.note || asset.type)}</small></td><td>${escapeHtml(asset.stageName)}</td><td>${assetStatusBadge(asset.status)}</td><td>${asset.fileUrl ? safeLink(asset.fileUrl, asset.fileName || 'Download file') : 'No file yet'}</td><td class="nowrap">${date(asset.requestedAt)}</td><td>${isManager() ? `<div class="actions">${button('Upload', 'upload-asset', `data-id="${getId(asset)}" data-stage="${asset.stageId}"`, 'small')}${button('Review', 'review-asset', `data-id="${getId(asset)}" data-stage="${asset.stageId}"`, 'small ghost')}</div>` : '—'}</td></tr>`), 'No client assets requested', 'Request a logo, content, brand guide or other project input.')}</section></div>`;
     }
 
+    const updatesTimeline = updates => {
+        if (!updates?.length) return '<p class="muted">No updates published yet.</p>';
+        return `<ol class="update-timeline">${updates.map((update, index) => `<li class="update-item${index === 0 ? ' latest' : ''}"><span class="update-dot" aria-hidden="true">${escapeHtml(initials(update.authorName || 'T'))}</span><div class="update-card"><div class="update-meta"><strong>${escapeHtml(update.authorName || 'Project team')}</strong>${index === 0 ? '<span class="badge blue">Latest</span>' : ''}<time datetime="${escapeHtml(update.createdAt || '')}">${dateTime(update.createdAt)}</time></div><p class="update-message">${escapeHtml(update.message)}</p></div></li>`).join('')}</ol>`;
+    };
     async function renderClientUpdates(content) {
         const updates = (await request('/projects/' + getId(state.project) + '/client-updates')).data;
-        content.innerHTML = `<div class="toolbar"><p class="muted">Share a concise progress update with the client. Published updates appear in their portal.</p>${button('Publish update', 'publish-client-update', '', 'primary')}</div>` + panel('Published updates', updates.length ? `<ol class="client-update-list">${updates.map(update => `<li><p>${escapeHtml(update.message)}</p><small>${escapeHtml(update.authorName)} · ${dateTime(update.createdAt)}</small></li>`).join('')}</ol>` : '<p class="muted">No updates published yet.</p>');
+        content.innerHTML = `<div class="toolbar"><p class="muted">Share a concise progress update with the client. Published updates appear in their portal timeline.</p>${button('Publish update', 'publish-client-update', '', 'primary')}</div>` + panel('Update timeline', updatesTimeline(updates), `<span class="muted">${updates.length} update${updates.length === 1 ? '' : 's'}</span>`);
     }
 
     function paymentContact(payment, client) {
@@ -545,14 +600,20 @@
 
     }
 
-    async function renderUsers() {
+    async function renderUsers(usersPage = 1) {
         if (!canCreate()) throw new Error('You do not have access to the people directory');
-        state.users = (await request('/users')).data;
+        const params = new URLSearchParams({ page: String(usersPage), limit: '25' });
+        if (state.status) params.set('role', state.status);
+        if (state.search) params.set('search', state.search);
+        const result = await request('/users?' + params.toString());
+        state.users = result.data;
+        state.usersMeta = { page: result.page || 1, pages: result.pages || 1, total: result.total ?? result.data.length };
         drawUsers();
     }
     function drawUsers() {
         const users = state.users.filter(user => (!state.search || `${user.name} ${user.email} ${user.designation || ''}`.toLowerCase().includes(state.search.toLowerCase())) && (!state.status || user.role === state.status));
-        main.innerHTML = heading('People', isAdmin() ? 'Your workspace directory, profiles and access controls.' : 'People you created and manage in this workspace.', button('Add person', 'new-user', '', 'primary')) + `<div class="metrics">${metric('People', state.users.length)}${metric('Active accounts', state.users.filter(user => user.isActive).length)}${metric('Developers', state.users.filter(user => user.role === 'developer').length)}${metric('Project managers', state.users.filter(user => user.role === 'subadmin').length)}</div><div class="toolbar"><div class="toolbar-start"><input type="search" id="user-search" class="search-input" placeholder="Search people" aria-label="Search people" value="${escapeHtml(state.search)}"><select id="user-role" aria-label="Filter by role">${options(isAdmin() ? ['admin', 'subadmin', 'developer', 'client'] : ['developer'], state.status, 'All roles')}</select></div><span class="muted">${users.length} people</span></div>` + table(['Person', 'Role', 'Job title', 'Projects', 'Status', 'Joined'], users.map(user => `<tr><td class="primary-cell"><a href="/user-detail?id=${getId(user)}">${person(user.name, user.email)}</a></td><td>${escapeHtml(labels[user.role])}</td><td>${escapeHtml(user.designation || '—')}</td><td>${Number(user.projectCount) || 0}</td><td>${badge(user.isActive ? 'active' : 'archived')}</td><td>${date(user.createdAt)}</td></tr>`), 'No people found', 'Add a person or adjust your search.');
+        const meta = state.usersMeta || { page: 1, pages: 1, total: users.length };
+        main.innerHTML = heading('People', isAdmin() ? 'Your workspace directory, profiles and access controls.' : 'People you created and manage in this workspace.', button('Add person', 'new-user', '', 'primary')) + `<div class="metrics">${metric('People', meta.total)}${metric('Active accounts', state.users.filter(user => user.isActive).length)}${metric('Developers', state.users.filter(user => user.role === 'developer').length)}${metric('Project managers', state.users.filter(user => user.role === 'subadmin').length)}</div><div class="toolbar"><div class="toolbar-start"><input type="search" id="user-search" class="search-input" placeholder="Search people" aria-label="Search people" value="${escapeHtml(state.search)}"><select id="user-role" aria-label="Filter by role">${options(isAdmin() ? ['admin', 'subadmin', 'developer', 'client'] : ['developer'], state.status, 'All roles')}</select></div><span class="muted">${users.length} of ${meta.total} people</span></div>` + table(['Person', 'Role', 'Job title', 'Projects', 'Status', 'Joined'], users.map(user => `<tr><td class="primary-cell"><a href="/user-detail?id=${getId(user)}">${person(user.name, user.email)}</a></td><td>${escapeHtml(labels[user.role])}</td><td>${escapeHtml(user.designation || '—')}</td><td>${Number(user.projectCount) || 0}</td><td>${badge(user.isActive ? 'active' : 'archived')}</td><td>${date(user.createdAt)}</td></tr>`), 'No people found', 'Add a person or adjust your search.') + paginationBar(meta, 'users-page', 'people');
     }
 
     async function renderUserDetail(self = false) {
@@ -575,16 +636,22 @@
         return `<div class="form-grid">${field('name', 'Full name', user.name, { required: true })}${field('email', 'Email address', user.email, { type: 'email', required: true })}${!user._id ? '<p class="notice full">A temporary password is generated securely. The user must set their own password on first sign-in. A private setup link is emailed, valid for 48 hours.</p>' : ''}${field('role', 'Role', user.role || 'developer', { options: isAdmin() ? ['admin', 'subadmin', 'developer', 'client'] : ['developer'] })}${field('phone', 'Phone number', user.phone, { type: 'tel' })}${field('designation', 'Job title', user.designation)}${skillField(user.skills)}${isAdmin() ? field('hourlyRate', 'Hourly rate (INR)', user.hourRate || user.hourlyRate || 0, { type: 'number', min: 0 }) : ''}${user._id ? field('isActive', 'Account status', String(user.isActive), { options: [{ value: 'true', label: 'Active' }, { value: 'false', label: 'Deactivated' }] }) : ''}</div>`;
     }
 
-    async function renderLeadsPage() {
+    async function renderLeadsPage(leadsPage = 1) {
         if (!canCreate()) throw new Error('You do not have access to leads');
         if (page === 'create-lead') { main.innerHTML = heading('Create lead', 'Capture client requirements and the expected project value.') + `<form class="panel panel-body" data-form="create-lead" style="max-width:900px">${leadForm()}<p class="form-error" role="alert" hidden></p><div class="form-actions"><a class="button" href="/leads">Cancel</a><button type="submit" class="button primary">Create lead</button></div></form>`; return; }
         if (page === 'lead-detail') { await renderLeadDetail(); return; }
-        state.leads = (await request('/leads')).data;
+        const params = new URLSearchParams({ page: String(leadsPage), limit: '25' });
+        if (state.status) params.set('status', state.status);
+        if (state.search) params.set('search', state.search);
+        const result = await request('/leads?' + params.toString());
+        state.leads = result.data;
+        state.leadsMeta = { page: result.page || 1, pages: result.pages || 1, total: result.total ?? result.data.length };
         drawLeads();
     }
     function drawLeads() {
         const leads = state.leads.filter(lead => (!state.search || `${lead.firstName} ${lead.lastName || ''} ${lead.company} ${lead.email}`.toLowerCase().includes(state.search.toLowerCase())) && (!state.status || lead.status === state.status));
-        main.innerHTML = heading('Leads', 'Manage opportunities from the first conversation to project kickoff.', '<a class="button primary" href="/create-lead">Create lead</a>') + `<div class="metrics">${metric('Leads', state.leads.length)}${metric('New', state.leads.filter(lead => lead.status === 'new').length)}${metric('In conversation', state.leads.filter(lead => ['contacted', 'quoted'].includes(lead.status)).length)}${metric('Converted', state.leads.filter(lead => lead.status === 'converted').length)}</div><div class="toolbar"><div class="toolbar-start"><input type="search" id="lead-search" class="search-input" placeholder="Search leads" aria-label="Search leads" value="${escapeHtml(state.search)}"><select id="lead-status" aria-label="Lead status">${options(['new', 'contacted', 'quoted', 'converted', 'rejected'], state.status, 'All statuses')}</select></div><span class="muted">${leads.length} leads</span></div>` + table(['Lead', 'Company', 'Status', 'Type', 'Budget', 'Created'], leads.map(lead => `<tr><td class="primary-cell"><a href="/lead-detail?id=${getId(lead)}">${escapeHtml([lead.firstName, lead.lastName].filter(Boolean).join(' '))}</a><small>${escapeHtml(lead.email)}</small></td><td>${escapeHtml(lead.company)}</td><td>${badge(lead.status)}</td><td>${escapeHtml(lead.projectType)}</td><td>${lead.budget !== undefined ? money(lead.budget) : 'Restricted'}</td><td>${date(lead.createdAt)}</td></tr>`), 'No leads found', 'Create an opportunity or adjust your filters.');
+        const meta = state.leadsMeta || { page: 1, pages: 1, total: leads.length };
+        main.innerHTML = heading('Leads', 'Manage opportunities from the first conversation to project kickoff.', '<a class="button primary" href="/create-lead">Create lead</a>') + `<div class="metrics">${metric('Leads', meta.total)}${metric('New', state.leads.filter(lead => lead.status === 'new').length)}${metric('In conversation', state.leads.filter(lead => ['contacted', 'quoted'].includes(lead.status)).length)}${metric('Converted', state.leads.filter(lead => lead.status === 'converted').length)}</div><div class="toolbar"><div class="toolbar-start"><input type="search" id="lead-search" class="search-input" placeholder="Search leads" aria-label="Search leads" value="${escapeHtml(state.search)}"><select id="lead-status" aria-label="Lead status">${options(['new', 'contacted', 'quoted', 'converted', 'rejected'], state.status, 'All statuses')}</select></div><span class="muted">${leads.length} of ${meta.total} leads</span></div>` + table(['Lead', 'Company', 'Status', 'Type', 'Budget', 'Created'], leads.map(lead => `<tr><td class="primary-cell"><a href="/lead-detail?id=${getId(lead)}">${escapeHtml([lead.firstName, lead.lastName].filter(Boolean).join(' '))}</a><small>${escapeHtml(lead.email)}</small></td><td>${escapeHtml(lead.company)}</td><td>${badge(lead.status)}</td><td>${escapeHtml(lead.projectType)}</td><td>${lead.budget !== undefined ? money(lead.budget) : 'Restricted'}</td><td>${date(lead.createdAt)}</td></tr>`), 'No leads found', 'Create an opportunity or adjust your filters.') + (meta.pages > 1 ? `<div class="toolbar pagination"><span class="muted">${meta.total} leads · Page ${meta.page} of ${meta.pages}</span><div class="actions">${button('Previous', 'leads-page', `data-page="${meta.page - 1}" ${meta.page <= 1 ? 'disabled' : ''}`)}${button('Next', 'leads-page', `data-page="${meta.page + 1}" ${meta.page >= meta.pages ? 'disabled' : ''}`)}</div></div>` : '');
     }
     function leadForm(lead = {}) {
         return `<div class="form-grid">${field('firstName', 'First name', lead.firstName, { required: true })}${field('lastName', 'Last name', lead.lastName)}${field('company', 'Company', lead.company, { required: true })}${field('email', 'Email address', lead.email, { required: true, type: 'email' })}${field('phone', 'Phone number', lead.phone, { type: 'tel' })}${field('projectType', 'Project type', lead.projectType || 'web', { options: ['web', 'mobile', 'desktop', 'ecommerce', 'crm', 'api', 'other'] })}${field('budget', 'Expected budget (INR)', lead.budget || 0, { type: 'number', min: 0 })}${field('leadSource', 'Source', lead.leadSource || 'manual', { options: ['manual', 'form', 'email', 'phone', 'referral', 'other'] })}${lead._id ? field('status', 'Status', lead.status, { options: ['new', 'contacted', 'quoted', 'rejected'] }) : ''}${field('description', 'Requirements', lead.description, { type: 'textarea', full: true })}</div>`;
@@ -748,7 +815,7 @@
                 },
                 {
                     title: 'Meetings & Shared Documents',
-                    body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li><strong>Meetings:</strong> Only meetings you are invited to appear here with the join link.</li><li><strong>Documents:</strong> Approved documents shared with you appear here in read-only mode.</li></ul>'
+                    body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li><strong>Meetings & Google Calendar:</strong> Only meetings you are invited to appear here with the <strong>Join</strong> button and a one-click <strong>Add to Google Calendar</strong> icon (pre-fills title, time, duration, agenda, and join link). Meeting emails also include a <code>.ics</code> calendar invite.</li><li><strong>Documents:</strong> Approved documents shared with you appear here in read-only mode.</li></ul>'
                 },
                 {
                     title: 'When you will receive an email',
@@ -777,8 +844,8 @@
                     body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li>Open <strong>My work</strong> to see tasks assigned to you across active projects.</li><li>Use <strong>Board</strong> (drag & drop), <strong>List</strong>, <strong>Calendar</strong>, or <strong>Completed history</strong>.</li><li><strong>Status flow:</strong> Pending → In progress → In review. Once reviewed, your PM/Admin marks it <strong>Done</strong>.</li><li>Completed tasks stay visible for 24 hours, then move to Completed history.</li></ul>'
                 },
                 {
-                    title: 'Time Logs & Team Files',
-                    body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li>Open any assigned task and click <strong>Log time</strong> to record your hours.</li><li>Upload shared work files under <strong>Project → Assets → Team files</strong>.</li></ul>'
+                    title: 'Time Logs, Meetings & Team Files',
+                    body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li>Open any assigned task and click <strong>Log time</strong> to record your hours.</li><li><strong>Google Calendar:</strong> Tasks with deadlines and project meetings have a one-click <strong>Google Calendar</strong> button to add them straight to your calendar (meeting emails also attach <code>.ics</code> invites).</li><li>Upload shared work files under <strong>Project → Assets → Team files</strong>.</li></ul>'
                 },
                 {
                     title: 'When you will receive an email',
@@ -840,31 +907,28 @@
                 body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li><strong>Team files:</strong> Upload under Project → Assets with visibility (Project managers / Project team / Team and client).</li><li><strong>Client asset requests:</strong> Request → Client uploads → PM/Admin reviews (Under review / Done / Re-upload needed).</li><li><strong>Documents:</strong> Draft → Admin approves → Admin shares with client. Editing resets approval.</li><li><strong>Payments (Admin):</strong> Client Pay schedules & receipts, Dev Pay payouts, immutable Financial Audit history.</li><li><strong>People & Auth:</strong> New users receive a 48h setup link; first login requires password change; logout revokes all sessions.</li></ul>'
             },
             {
-                title: 'Client Portal View',
-                body: '<p class="prose">Clients see a clean tab-wise portal: <strong>Overview</strong> (current work + team updates), <strong>Stages</strong> (shared stages & progress), <strong>Requests</strong> (requests & feedback + New request), <strong>Assets</strong> (all requested assets with live status + shared files), <strong>Meetings</strong> (invited meetings), and <strong>Documents</strong> (shared read-only docs).</p>'
+                title: 'Meetings & Google Calendar',
+                body: '<ul style="margin:0;padding-left:20px;line-height:1.9"><li><strong>One-click Google Calendar:</strong> Every non-cancelled meeting (on both Project → Meetings and Client Portal) and every task with a deadline includes a compact <strong>Google Calendar</strong> icon button that opens Google Calendar pre-filled with title, date/time, duration, agenda, and join link.</li><li><strong>Email calendar invites:</strong> Scheduling, updating, or cancelling a meeting automatically emails invited team members and the client with a <code>.ics</code> calendar attachment.</li></ul>'
             },
             {
-                title: 'Email Delivery & Troubleshooting',
-                body: table(['Issue', 'Cause & Fix'], [
-                    ['"Delivery is paused" banner', 'Running npm run dev loads config/development.js which forces EMAIL_DELIVERY_ENABLED=false. Run npm start locally or enable it on live server.'],
-                    ['EAUTH on mail jobs', 'Server used old EMAIL_USER/EMAIL_PASS or was not restarted after .env change. Update env vars and restart/redeploy.'],
-                    ['403 on logout / POST locally', '.env has NODE_ENV=production. Use NODE_ENV=development locally, restart npm start, and open http://localhost:1000 or http://127.0.0.1:1000.'],
-                    ['Pending → Completed blocked', 'Strict task flow requires Pending → In progress → Done.'],
-                    ['Client cannot see a stage', 'Admin must click Share stage inside Project → Stages.'],
-                    ['Backend edits not showing', 'Restart the Node server (Ctrl + C → npm start).']
-                ].map(([issue, fix]) => `<tr><td><strong>${issue}</strong></td><td>${fix}</td></tr>`))
+                title: 'Client Portal View',
+                body: '<p class="prose">Clients see a clean tab-wise portal: <strong>Overview</strong> (current work, waiting reason & update timeline), <strong>Stages</strong> (shared stages with links, progress & status reason), <strong>Requests</strong> (requests & feedback + New request), <strong>Assets</strong> (all requested assets with live status + shared files), <strong>Meetings</strong> (invited meetings with Google Calendar button), and <strong>Documents</strong> (shared read-only docs).</p>'
             }
         ];
-        main.innerHTML = heading('Workspace guide', 'Complete role-based reference for every module, workflow, email trigger, and troubleshooting step.') + sectionList(sections);
+        main.innerHTML = heading('Workspace guide', 'Complete role-based reference for every module, workflow, Google Calendar integration, and email trigger.') + sectionList(sections);
     }
 
-    async function renderEmailDelivery() {
+    async function renderEmailDelivery(mailPage = 1) {
         if (!isAdmin()) throw new Error('Email delivery is available to admins only');
-        const result = await request('/notifications/mail');
+        const result = await request('/notifications/mail?page=' + mailPage + '&limit=25');
+        state.mailPage = result.page || 1;
+        const pages = result.pages || 1;
+        const total = result.total ?? result.data.length;
         main.innerHTML = heading('Email delivery', 'Monitor queued workflow notifications and retry failed deliveries.', button('Refresh', 'refresh-mail')) +
             (!result.configured || !result.deliveryEnabled ? `<div class="notice">${!result.configured ? 'SMTP is not configured. Set verified sender credentials in the server environment.' : 'Delivery is paused. Notifications remain safely queued until email delivery is enabled.'}</div>` : '') +
             `<div class="metrics">${metric('Queued', result.counts.pending || 0)}${metric('Sending', result.counts.sending || 0)}${metric('SMTP accepted', result.counts.sent || 0)}${metric('Needs attention', result.counts.failed || 0)}</div><p class="muted">SMTP acceptance is not confirmation of inbox delivery. Transient failures retry automatically, up to six attempts.</p>` +
-            table(['Notification', 'Recipient', 'Status', 'Attempts', 'Created', 'Actions'], result.data.map(job => `<tr><td class="primary-cell"><strong>${escapeHtml(job.subject)}</strong><small>${escapeHtml(job.lastError || '')}</small></td><td>${escapeHtml(job.to)}</td><td>${badge(job.status)}</td><td>${Number(job.attempts) || 0}/6</td><td>${dateTime(job.createdAt)}</td><td>${job.status === 'failed' ? button('Retry', 'retry-mail', `data-id="${getId(job)}"`, 'small') : '—'}</td></tr>`), 'No notifications yet', 'Task assignments, meeting updates and other workflow events will appear here.');
+            table(['Notification', 'Recipient', 'Status', 'Attempts', 'Created', 'Actions'], result.data.map(job => `<tr><td class="primary-cell"><strong>${escapeHtml(job.subject)}</strong><small>${escapeHtml(job.lastError || '')}</small></td><td>${escapeHtml(job.to)}</td><td>${badge(job.status)}</td><td>${Number(job.attempts) || 0}/6</td><td>${dateTime(job.createdAt)}</td><td>${job.status === 'failed' ? button('Retry', 'retry-mail', `data-id="${getId(job)}"`, 'small') : '—'}</td></tr>`), 'No notifications yet', 'Task assignments, meeting updates and other workflow events will appear here.') +
+            (pages > 1 ? `<div class="toolbar pagination"><span class="muted">${total} notifications · Page ${state.mailPage} of ${pages}</span><div class="actions">${button('Previous', 'mail-page', `data-page="${state.mailPage - 1}" ${state.mailPage <= 1 ? 'disabled' : ''}`)}${button('Next', 'mail-page', `data-page="${state.mailPage + 1}" ${state.mailPage >= pages ? 'disabled' : ''}`)}</div></div>` : '');
     }
 
     async function renderClientProject() {
@@ -898,17 +962,50 @@
         ];
         if (!clientTabs.some(tab => tab.id === state.clientTab)) state.clientTab = query.get('tab') && clientTabs.some(tab => tab.id === query.get('tab')) ? query.get('tab') : 'overview';
 
+        const effectiveHolder = stage => stage.currentHolder === 'client' || stage.status === 'waiting-client' ? 'client' : stage.currentHolder || (stage.status === 'completed' ? 'completed' : stage.status === 'review' ? 'review' : 'agency');
+        const holderBadge = stageOrHolder => {
+            const holder = typeof stageOrHolder === 'string' ? stageOrHolder : effectiveHolder(stageOrHolder);
+            if (holder === 'client') return '<span class="badge amber">Waiting on you</span>';
+            if (holder === 'review') return '<span class="badge blue">In review</span>';
+            if (holder === 'completed') return '<span class="badge green">Completed</span>';
+            return '<span class="badge">Team working</span>';
+        };
+        const stageReason = stage => stage.waitingReason || (stage.status === 'completed' ? 'Stage completed' : effectiveHolder(stage) === 'client' ? 'Client action required' : stage.status === 'in-progress' ? 'Work in progress by team' : stage.status === 'review' ? 'In review' : 'Not started yet');
+        const waitingOnClientStages = visibleStages.filter(stage => effectiveHolder(stage) === 'client' && stage.status !== 'completed');
+
         let tabContent = '';
         if (state.clientTab === 'overview') {
-            tabContent = `<div class="client-focus"><section class="panel client-now"><div class="panel-body"><span class="muted">Current work</span><h2>${escapeHtml(currentWork?.name || 'No shared stage in progress')}</h2><p>${currentWork ? `The ${escapeHtml(currentWork.name)} stage is ${escapeHtml(labels[currentWork.status] || currentWork.status)}.` : 'Your project team will share the next stage here.'}</p>${currentWork ? `<div class="inline">${badge(currentWork.status)}<span class="muted">${Number(currentWork.completionRate) || 0}% complete</span></div>` : ''}</div></section><section class="panel"><header class="panel-header"><h2>Latest update from your team</h2></header><div class="panel-body">${clientUpdates.length ? `<p class="prose">${escapeHtml(clientUpdates[0].message)}</p><small>${escapeHtml(clientUpdates[0].authorName)} · ${dateTime(clientUpdates[0].createdAt)}</small>` : '<p class="muted">No update has been published yet.</p>'}</div></section></div>${clientUpdates.length > 1 ? panel('Earlier updates', `<ol class="client-update-list">${clientUpdates.slice(1, 6).map(update => `<li><p>${escapeHtml(update.message)}</p><small>${escapeHtml(update.authorName)} · ${dateTime(update.createdAt)}</small></li>`).join('')}</ol>`) : ''}`;
+            const waitingBanner = waitingOnClientStages.length
+                ? `<div class="notice" style="margin-bottom:18px;border-left:4px solid var(--warning)"><strong>Action needed from you:</strong> ${waitingOnClientStages.map(stage => `${escapeHtml(stage.name)} — ${escapeHtml(stageReason(stage))}`).join(' · ')}</div>`
+                : '';
+            tabContent = waitingBanner + `<div class="client-focus"><section class="panel client-now"><div class="panel-body"><span class="muted">Current work</span><h2>${escapeHtml(currentWork?.name || 'No shared stage in progress')}</h2><p>${currentWork ? escapeHtml(stageReason(currentWork)) : 'Your project team will share the next stage here.'}</p>${currentWork ? `<div class="inline">${badge(currentWork.status)}${holderBadge(currentWork)}<span class="muted">${Number(currentWork.completionRate) || 0}% complete</span></div>` : ''}</div></section><section class="panel"><header class="panel-header"><h2>Project updates</h2><span class="muted">${clientUpdates.length} update${clientUpdates.length === 1 ? '' : 's'}</span></header><div class="panel-body">${updatesTimeline(clientUpdates.slice(0, 8))}</div></section></div>`;
         } else if (state.clientTab === 'stages') {
-            tabContent = panel('Delivery stages', table(['Stage', 'Status', 'Progress', 'Deadline'], visibleStages.map(stage => `<tr><td><strong>${escapeHtml(stage.name)}</strong></td><td>${badge(stage.status)}</td><td>${Number(stage.completionRate) || 0}%</td><td>${date(stage.deadline)}</td></tr>`), 'No shared stages yet', 'Stages shared by your project team will appear here.'));
+            if (!visibleStages.length) {
+                tabContent = panel('Delivery stages', empty('No shared stages yet', 'Stages shared by your project team will appear here.'));
+            } else {
+                const strip = `<div class="stage-strip" aria-label="Stage overview">${visibleStages.map((stage, index) => {
+                    const cls = stage.status === 'completed' ? 'done' : effectiveHolder(stage) === 'client' ? 'waiting' : ['in-progress', 'active', 'review', 'waiting-client'].includes(stage.status) ? 'active' : '';
+                    return `<div class="stage-pill ${cls}"><span class="stage-pill-num">${stage.status === 'completed' ? '✓' : index + 1}</span><span>${escapeHtml(stage.name)}</span></div>`;
+                }).join('')}</div>`;
+                tabContent = strip + `<div class="panel">${visibleStages.map((stage, index) => {
+                    const links = [['Figma', stage.figmaUrl], ['Requirements', stage.requirementDocUrl], ['Repository', stage.repoUrl], ['Preview', stage.liveUrl], ['Client preview', stage.clientLiveUrl], ['Domain', stage.domainUrl]].filter(([, value]) => value);
+                    const pct = Number(stage.completionRate) || 0;
+                    const meta = [stage.deadline ? date(stage.deadline) : '', stage.totalItems ? `${stage.doneItems}/${stage.totalItems} checklist (${pct}%)` : `${pct}%`].filter(Boolean).join(' · ');
+                    return `<details class="stage-row" ${effectiveHolder(stage) === 'client' || stage.status === 'in-progress' || index === 0 ? 'open' : ''}><summary><span class="stage-title"><span class="stage-number ${stage.status === 'completed' ? 'done' : ''}">${stage.status === 'completed' ? '✓' : index + 1}</span><span><strong>${escapeHtml(stage.name)}</strong><small style="display:block">${escapeHtml(meta)}</small></span></span><span class="inline">${holderBadge(stage)}${badge(stage.status)}${icon('arrow')}</span></summary><div class="stage-content"><div class="progress" style="margin:0 0 14px" aria-label="${escapeHtml(stage.name)} progress"><span style="width:${pct}%"></span></div>${effectiveHolder(stage) === 'client' && stage.status !== 'completed' ? `<div class="notice" style="margin-bottom:14px;border-left:4px solid var(--warning)"><strong>Waiting on you:</strong> ${escapeHtml(stageReason(stage))}</div>` : ''}<dl class="detail-list">${detail('Status reason', escapeHtml(stageReason(stage)))}${detail('Work owner', holderBadge(stage))}${stage.summary ? detail('Summary', `<span class="prose">${escapeHtml(stage.summary)}</span>`) : ''}${links.map(([label, value]) => detail(label, safeLink(value))).join('')}</dl></div></details>`;
+                }).join('')}</div>`;
+            }
         } else if (state.clientTab === 'requests') {
             tabContent = panel('Requests & feedback', table(['Stage', 'Request', 'From', 'Status', 'Actions'], requests.map(task => `<tr><td>${escapeHtml(task.phase)}</td><td class="primary-cell">${escapeHtml(task.description)}</td><td>${task.assignedBy === 'client' ? 'You' : 'Project team'}</td><td>${badge(task.status)}</td><td>${task.assignedBy === 'admin' && task.status !== 'completed' ? button(task.status === 'pending' ? 'Start' : 'Complete', 'client-request-status', `data-id="${getId(task)}" data-step="${task.status === 'pending' ? 'start' : 'complete'}"`, 'small') : '—'}</td></tr>`), 'No requests yet', 'Use New request to send feedback or ask your team a question.'), button('New request', 'new-client-request', '', 'small primary'));
         } else if (state.clientTab === 'assets') {
             tabContent = `<div class="stack">${panel('Assets requested from you', table(['Asset', 'Stage', 'Status', 'File', 'Action'], requestedAssets.map(asset => `<tr><td class="primary-cell"><strong>${escapeHtml(asset.label)}</strong>${asset.note ? `<small>${escapeHtml(asset.note)}</small>` : ''}</td><td>${escapeHtml(asset.stageName)}</td><td>${assetStatusBadge(asset.status)}</td><td>${asset.fileUrl ? safeLink(asset.fileUrl, asset.fileName || 'Download file') : 'No file yet'}</td><td>${['pending', 'rejected'].includes(asset.status) ? button(asset.status === 'rejected' ? 'Re-upload' : 'Upload', 'upload-asset', `data-id="${escapeHtml(asset.assetId)}" data-stage="${escapeHtml(asset.stageId)}"`, 'small primary') : asset.status === 'received' ? '<span class="muted">Under review</span>' : '<span class="muted">Completed</span>'}</td></tr>`), 'No assets requested', 'When your project team needs a file or asset from you, it will appear here.'))}${panel('Files shared with you', table(['File', 'Description', 'Shared by', 'Added'], sharedFiles.map(file => `<tr><td class="primary-cell">${safeLink(file.fileUrl, file.title)}<small>${escapeHtml(file.fileName)}</small></td><td>${escapeHtml(file.note || '—')}</td><td>${escapeHtml(file.uploadedByName)}</td><td>${date(file.createdAt)}</td></tr>`), 'No files shared yet', 'Files your project team shares will appear here.'))}</div>`;
         } else if (state.clientTab === 'meetings') {
-            tabContent = panel('Your meetings', table(['Meeting', 'When', 'Status', 'Join'], state.clientMeetings.map(meeting => `<tr><td class="primary-cell"><strong>${escapeHtml(meeting.title)}</strong><small>${escapeHtml(meeting.agenda || '')}</small></td><td>${dateTime(meeting.scheduledAt)}<small>${Number(meeting.duration)} min</small></td><td>${badge(meeting.status)}</td><td>${meeting.meetingLink && meeting.status !== 'cancelled' ? safeLink(meeting.meetingLink, 'Join meeting') : 'No active link'}</td></tr>`), 'No meetings scheduled', 'Only meetings you are invited to appear here.'), '<span class="muted">Only meetings you are invited to</span>');
+            tabContent = panel('Your meetings', table(['Meeting', 'When', 'Status', 'Actions'], state.clientMeetings.map(meeting => {
+                let joinBtn = '';
+                if (meeting.meetingLink && meeting.status !== 'cancelled') {
+                    try { const u = new URL(meeting.meetingLink, location.origin); if (['http:', 'https:'].includes(u.protocol) && !u.username && !u.password) joinBtn = `<a class="button small primary" href="${escapeHtml(u.href)}" target="_blank" rel="noopener noreferrer">Join</a>`; } catch {}
+                }
+                return `<tr><td class="primary-cell"><strong>${escapeHtml(meeting.title)}</strong><small>${escapeHtml(meeting.agenda || '')}</small></td><td>${dateTime(meeting.scheduledAt)}<small>${Number(meeting.duration)} min</small></td><td>${badge(meeting.status)}</td><td><div class="actions meeting-actions">${joinBtn}${meeting.status !== 'cancelled' ? googleCalendarAction({ title: meeting.title, start: meeting.scheduledAt, durationMinutes: meeting.duration, details: `Project: ${project.name}\n${meeting.agenda || ''}`, location: meeting.meetingLink || '' }, 'Add to Google Calendar', true) : '<span class="muted">Cancelled</span>'}</div></td></tr>`;
+            }), 'No meetings scheduled', 'Only meetings you are invited to appear here.'), '<span class="muted">Only meetings you are invited to</span>');
         } else if (state.clientTab === 'documents') {
             tabContent = panel('Shared documents', table(['Document', 'Updated', 'Action'], state.documents.map(document => `<tr><td class="primary-cell">${escapeHtml(document.title)}</td><td>${date(document.updatedAt)}</td><td>${button('Read document', 'document-detail', `data-id="${getId(document)}"`, 'small')}</td></tr>`), 'No shared documents yet', 'Approved documents shared by your project team will appear here.'));
         }
@@ -1149,8 +1246,12 @@
     actions['share-document'] = target => openDialog('Share with client?', '<p>The approved document becomes visible to the bound client account. An email notification is queued.</p>', async () => { await request('/generator/documents/' + target.dataset.id + '/send-to-client', 'PUT', {}); await loadDocuments(state.documentProject); toast('Document shared. Notification queued.'); }, 'Share document');
     actions['new-client-request'] = () => openDialog('New project request', `<div class="form-grid">${field('phase', 'Stage', 'Requirement', { options: ['Requirement', 'Design', 'Frontend', 'Backend', 'QA', 'Hosting', 'Delivery'] })}${field('description', 'What do you need?', '', { type: 'textarea', required: true, full: true })}</div>`, async data => { await request('/client-tasks/' + getId(state.project), 'POST', data); await loadProject(); toast('Request submitted'); }, 'Submit request');
     actions['client-request-status'] = async target => { await request('/client-tasks/' + target.dataset.id + '/' + target.dataset.step, 'PUT', {}); await loadProject(); toast('Request updated'); };
-    actions['refresh-mail'] = renderEmailDelivery;
-    actions['retry-mail'] = async target => { await request('/notifications/mail/' + target.dataset.id + '/retry', 'POST', {}); await renderEmailDelivery(); toast('Notification queued for another delivery attempt'); };
+    actions['projects-page'] = target => loadProjectsPage(Number(target.dataset.page));
+    actions['users-page'] = target => renderUsers(Number(target.dataset.page));
+    actions['leads-page'] = target => renderLeadsPage(Number(target.dataset.page));
+    actions['mail-page'] = target => renderEmailDelivery(Number(target.dataset.page));
+    actions['refresh-mail'] = () => renderEmailDelivery(state.mailPage || 1);
+    actions['retry-mail'] = async target => { await request('/notifications/mail/' + target.dataset.id + '/retry', 'POST', {}); await renderEmailDelivery(state.mailPage || 1); toast('Notification queued for another delivery attempt'); };
 
     document.addEventListener('submit', async event => {
         const form = event.target.closest('[data-form]'); if (!form) return;
@@ -1204,15 +1305,25 @@
         event.preventDefault(); tabs[next].click();
     });
 
+    document.addEventListener('toggle', event => {
+        const details = event.target;
+        if (!details.matches?.('.stage-row[data-stage-id]')) return;
+        if (!(state.openStages instanceof Set)) state.openStages = new Set();
+        if (details.open) state.openStages.add(details.dataset.stageId);
+        else state.openStages.delete(details.dataset.stageId);
+    }, true);
+
     document.addEventListener('change', event => {
         if (event.target.dataset.checklist) {
             const checkbox = event.target; checkbox.disabled = true;
+            if (!(state.openStages instanceof Set)) state.openStages = new Set();
+            state.openStages.add(checkbox.dataset.stage);
             request('/projects/' + getId(state.project) + '/stages/' + checkbox.dataset.stage + '/items/' + checkbox.dataset.item, 'PUT', { done: checkbox.checked }).then(loadProject).catch(failure => { checkbox.checked = !checkbox.checked; toast(failure.message); }).finally(() => { checkbox.disabled = false; });
         }
-        if (event.target.id === 'project-status') { state.status = event.target.value; request('/projects' + (state.status === 'archived' ? '?archived=true' : '')).then(result => { state.projects = result.data; renderProjects(); }).catch(failure => toast(failure.message)); }
+        if (event.target.id === 'project-status') { state.status = event.target.value; loadProjectsPage(1).catch(failure => toast(failure.message)); }
         if (event.target.id === 'task-status') { state.status = event.target.value; renderTasks(); }
-        if (event.target.id === 'user-role') { state.status = event.target.value; drawUsers(); }
-        if (event.target.id === 'lead-status') { state.status = event.target.value; drawLeads(); }
+        if (event.target.id === 'user-role') { state.status = event.target.value; renderUsers(1).catch(failure => toast(failure.message)); }
+        if (event.target.id === 'lead-status') { state.status = event.target.value; renderLeadsPage(1).catch(failure => toast(failure.message)); }
         if (event.target.id === 'document-project') loadDocuments(event.target.value).catch(failure => toast(failure.message));
         if (event.target.id === 'field-paymentId') {
             const payment = state.payments.find(payment => getId(payment) === event.target.value);
@@ -1301,7 +1412,7 @@
         navigation();
         if (state.user.mustChangePassword) { await renderProfile(); return; }
         document.title = 'Kinnovance · ' + ({ 'my-work': 'My work', 'project-detail': 'Project', projects: 'Projects', users: 'People', profile: 'Your profile', audit: 'Audit' }[page] || 'Workspace');
-        if (page === 'projects') { state.projects = (await request('/projects')).data; renderProjects(); }
+        if (page === 'projects') await loadProjectsPage(1);
         else if (page === 'project-detail' || page === 'client-portal' || page === 'client-panel') await loadProject();
         else if (page === 'my-work') await renderMyWork();
         else if (page === 'dashboard') await renderDashboard();

@@ -401,6 +401,7 @@ ProjectSchema.pre('save', function() {
 // Index for better query performance
 ProjectSchema.index({ name: 'text', client: 'text' });
 ProjectSchema.index({ status: 1, priority: 1 });
+ProjectSchema.index({ isActive: 1, createdAt: -1 });
 ProjectSchema.index({ createdAt: -1 });
 ProjectSchema.index({ createdBy: 1, createdAt: -1 });
 ProjectSchema.index({ 'team.user': 1, createdAt: -1 });

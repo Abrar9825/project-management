@@ -122,5 +122,6 @@ TaskSchema.index({ deadline: 1 });
 TaskSchema.index({ project: 1, deadline: 1, assignee: 1 });
 TaskSchema.index({ project: 1, createdBy: 1, status: 1 });
 TaskSchema.index({ project: 1, status: 1, completedAt: -1 });
+TaskSchema.index({ isActive: 1, createdBy: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Task', TaskSchema);

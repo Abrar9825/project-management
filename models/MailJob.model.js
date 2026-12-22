@@ -17,5 +17,7 @@ const MailJobSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 MailJobSchema.index({ status: 1, nextAttemptAt: 1, lockedUntil: 1 });
+MailJobSchema.index({ createdAt: -1 });
+MailJobSchema.index({ status: 1, createdAt: -1 });
 
 module.exports = mongoose.model('MailJob', MailJobSchema);

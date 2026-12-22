@@ -34,10 +34,32 @@ const canSubadminAccessUser = (viewer, targetUser) => {
 exports.getUsers = async (req, res) => {
     try {
         const query = req.user.role === 'subadmin' ? { createdBy: req.user.id } : {};
-        const users = await User.find(query).sort({ createdAt: -1 });
+        if (req.query.role && ['admin', 'subadmin', 'developer', 'client'].includes(req.query.role)) {
+            query.role = req.query.role;
+        }
+        if (req.query.search) {
+            const safeSearch = String(req.query.search).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            query.$or = [
+                { name: { $regex: safeSearch, $options: 'i' } },
+                { email: { $regex: safeSearch, $options: 'i' } },
+                { designation: { $regex: safeSearch, $options: 'i' } }
+            ];
+        }
+
+        const paginate = req.query.page !== undefined || req.query.limit !== undefined;
+        const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+        const limit = Math.min(200, Math.max(1, Number.parseInt(req.query.limit, 10) || 25));
+
+        const userQuery = User.find(query).sort({ createdAt: -1 });
+        if (paginate) userQuery.skip((page - 1) * limit).limit(limit);
+
+        const [users, total, projects] = await Promise.all([
+            userQuery,
+            User.countDocuments(query),
+            Project.find(projectScope(req.user), 'team').lean()
+        ]);
 
         // Get project counts for each user
-        const projects = await Project.find(projectScope(req.user), 'team');
         const projectCountMap = {};
         projects.forEach(project => {
             if (project.team && project.team.length > 0) {
@@ -60,6 +82,10 @@ exports.getUsers = async (req, res) => {
         res.status(200).json({
             success: true,
             count: usersWithCounts.length,
+            total,
+            page: paginate ? page : 1,
+            pages: paginate ? Math.max(1, Math.ceil(total / limit)) : 1,
+            limit: paginate ? limit : total,
             data: usersWithCounts
         });
     } catch (err) {

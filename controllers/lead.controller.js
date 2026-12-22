@@ -262,12 +262,14 @@ exports.getLeads = async (req, res) => {
             query.status = req.query.status;
         }
 
-        // Search by company or email
+        // Search by company, email, or name
         if (req.query.search) {
+            const safeSearch = String(req.query.search).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             query.$or = [
-                { company: { $regex: req.query.search, $options: 'i' } },
-                { email: { $regex: req.query.search, $options: 'i' } },
-                { firstName: { $regex: req.query.search, $options: 'i' } }
+                { company: { $regex: safeSearch, $options: 'i' } },
+                { email: { $regex: safeSearch, $options: 'i' } },
+                { firstName: { $regex: safeSearch, $options: 'i' } },
+                { lastName: { $regex: safeSearch, $options: 'i' } }
             ];
         }
 
@@ -280,14 +282,26 @@ exports.getLeads = async (req, res) => {
 
         query = applyLeadVisibilityQuery(req.user, query);
 
-        const leads = await Lead.find(query)
-            .populate('createdBy', 'name email')
-            .populate('assignedTo', 'name email')
-            .sort({ createdAt: -1 });
+        const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+        const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 25));
+        const [leads, total] = await Promise.all([
+            Lead.find(query)
+                .populate('createdBy', 'name email')
+                .populate('assignedTo', 'name email')
+                .sort({ createdAt: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit)
+                .lean(),
+            Lead.countDocuments(query)
+        ]);
 
         res.status(200).json({
             success: true,
             count: leads.length,
+            total,
+            page,
+            pages: Math.max(1, Math.ceil(total / limit)),
+            limit,
             data: leads
         });
     } catch (err) {

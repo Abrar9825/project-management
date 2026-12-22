@@ -13,11 +13,17 @@ router.get('/mail', async (req, res, next) => {
     try {
         const query = {};
         if (req.query.status) query.status = req.query.status;
-        const jobs = await MailJob.find(query).select('to subject status attempts nextAttemptAt sentAt lastError createdAt')
-            .sort({ createdAt: -1 }).limit(100);
-        const counts = await MailJob.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]);
+        const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+        const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 25));
+        const [jobs, total, counts] = await Promise.all([
+            MailJob.find(query).select('to subject status attempts nextAttemptAt sentAt lastError createdAt')
+                .sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+            MailJob.countDocuments(query),
+            MailJob.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }])
+        ]);
         res.json({ success: true, configured: isConfigured(), deliveryEnabled: process.env.EMAIL_DELIVERY_ENABLED !== 'false',
-            data: jobs, counts: Object.fromEntries(counts.map(group => [group._id, group.count])) });
+            data: jobs, total, page, pages: Math.max(1, Math.ceil(total / limit)), limit,
+            counts: Object.fromEntries(counts.map(group => [group._id, group.count])) });
     } catch (error) { next(error); }
 });
 

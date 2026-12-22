@@ -34,14 +34,28 @@ exports.getProjects = async (req, res) => {
             query.$text = { $search: req.query.search };
         }
 
-        const projects = await Project.find(query)
+        const paginate = req.query.page !== undefined || req.query.limit !== undefined;
+        const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+        const limit = Math.min(200, Math.max(1, Number.parseInt(req.query.limit, 10) || 25));
+
+        const baseQuery = Project.find(query)
             .select('name client type priority startDate dueDate mode status progress currentStage isActive createdBy team clientAccess totalAmount')
             .populate('createdBy', 'name')
-            .sort({ createdAt: -1 }).lean();
+            .sort({ createdAt: -1 });
+        if (paginate) baseQuery.skip((page - 1) * limit).limit(limit);
+
+        const [projects, total] = await Promise.all([
+            baseQuery.lean(),
+            Project.countDocuments(query)
+        ]);
 
         res.status(200).json({
             success: true,
             count: projects.length,
+            total,
+            page: paginate ? page : 1,
+            pages: paginate ? Math.max(1, Math.ceil(total / limit)) : 1,
+            limit: paginate ? limit : total,
             data: projects.map(project => serializeProject(project, req.user))
         });
     } catch (err) {
@@ -1115,6 +1129,7 @@ exports.getClientView = async (req, res) => {
             .map(s => ({
                 name: s.name,
                 status: s.status,
+                summary: s.summary || '',
                 icon: s.icon,
                 order: s.order,
                 approved: s.approved,
@@ -1129,6 +1144,9 @@ exports.getClientView = async (req, res) => {
                 figmaUrl: s.figmaUrl || '',
                 requirementDocUrl: s.requirementDocUrl || '',
                 clientLiveUrl: s.clientLiveUrl || '',
+                currentHolder: s.currentHolder || 'agency',
+                waitingReason: s.waitingReason || '',
+                waitingSince: s.waitingSince || null,
                 completionRate: s.items && s.items.length > 0 
                     ? Math.round(s.items.filter(i => i.done).length / s.items.length * 100) 
                     : s.status === 'completed' ? 100 : 0,

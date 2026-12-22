@@ -41,4 +41,6 @@ const ClientTaskSchema = new mongoose.Schema({
     timestamps: true
 });
 
+ClientTaskSchema.index({ project: 1, createdAt: -1 });
+
 module.exports = mongoose.model('ClientTask', ClientTaskSchema);
